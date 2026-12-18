@@ -105,6 +105,29 @@ describe('pirouette climb', () => {
   });
 });
 
+describe('steady climb', () => {
+  const solution = parseSolution(JSON.parse(readFileSync('solutions/base/Steady climb.json', 'utf8')))!;
+  const between = makeWorld({ ...solution.stairs, wallLeft: true, wallRight: true });
+  const steady = buildGait(solution.design, solution.stairs, solution.gait);
+
+  test('is possible throughout, on stairs with walls on both sides', () => {
+    const bad = times(200).flatMap((t) => climbProblems(solution.design, between, steady, t, 0.002).problems.map((p) => `${t}: ${p}`));
+    expect(bad).toEqual([]);
+  });
+
+  test('its centre of mass, measured from the poses, stays within 3 mm of a straight line at constant speed', () => {
+    const { run, rise } = solution.stairs;
+    const off = times(100).map((t) => {
+      const [x, y, z] = centreOfMass(solution.design, steady.pose(t).state);
+      return [x - t * run, y, z - t * rise];
+    });
+    for (const axis of [0, 1, 2]) {
+      const along = off.map((o) => o[axis]);
+      expect(Math.max(...along) - Math.min(...along)).toBeLessThan(0.003);
+    }
+  });
+});
+
 /** A climb the legs can't follow: the solver must still behave. */
 const sketchDesign = defaultDesign();
 const sketch: GaitParams = {
