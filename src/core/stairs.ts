@@ -39,7 +39,7 @@ export const defaultStairs = (): StairSpec => ({
 
 export interface Obstacle extends Solid {
   name: string;
-  kind: 'floor' | 'tread' | 'riser' | 'wall' | 'rail';
+  kind: 'floor' | 'tread' | 'riser' | 'wall' | 'rail' | 'box';
 }
 
 const LANDING_DEPTH = 1.5;

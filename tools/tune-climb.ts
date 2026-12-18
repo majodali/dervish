@@ -14,6 +14,11 @@
  *     --ankle-min=-60   change the ankle's lower limit, degrees
  *     --yaw-max=100     change the yaw limit, degrees each way
  *     --air=5 --ground=9  describe the wheel path by this many points
+ *     --run=0.28        tune for this tread depth, metres
+ *     --same-robot      change only the motion: dimensions, limits and the two-wheel share stay as they are
+ *     --flush           treat the space under each nosing as solid, so the motion also suits lower steps
+ *     --rise=0.1 --stand=0.229 --ridge=0.1  tune for this rise, keeping wheels to the middle `stand` metres of each
+ *                       tread, with a ridge this high between treads
  *     --seed=1 --evals=20000
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,7 +27,7 @@ import { aboveHub, climbProblems, pathGap } from '../src/core/climb';
 import { defaultDesign, type RobotDesign } from '../src/core/design';
 import { MISS_TOLERANCE, buildGait, defaultGait, hubOffset, hubTimes, withPathPoints, type GaitParams, type HubPoint, type Vec2 } from '../src/core/gait';
 import { SLIDE_PER_RADIAN, crownHeight, legJoints, limitedJoints } from '../src/core/kinematics';
-import { DEG, wrap, type Vec3 } from '../src/core/math';
+import { DEG, IDENTITY, wrap, type Vec3 } from '../src/core/math';
 import { parseSolution, type Solution } from '../src/core/solution';
 import { defaultStairs } from '../src/core/stairs';
 import { initCollision, makeWorld, validate } from '../src/core/validate';
@@ -48,7 +53,32 @@ const out = arg('out');
 if (out && existsSync(out)) throw new Error(`${out} already exists; choose another name`);
 // Tune against the tightest case: walls on both sides.
 const stairs = { ...(saved ? saved.stairs : defaultStairs()), wallLeft: true, wallRight: true };
+/** Change only the motion, for a robot that already exists. */
+const sameRobot = process.argv.includes('--same-robot');
+const oldRun = stairs.run;
+stairs.run = number('run', stairs.run);
+const oldRise = stairs.rise;
+stairs.rise = number('rise', stairs.rise);
+/** Depth of each tread that wheels may use. */
+const usable = (run: number) => Math.min(run, number('stand', run));
 const world = makeWorld(stairs);
+if (process.argv.includes('--flush')) {
+  for (const { kind, shape, frame } of world.obstacles) {
+    if (kind !== 'riser' || shape.type !== 'box') continue;
+    shape.half[0] += stairs.nosing / 2;
+    frame.p[0] -= stairs.nosing / 2;
+  }
+}
+if (arg('ridge')) {
+  for (let k = 1; k <= stairs.risers; k++) {
+    const height = stairs.rise + number('ridge', 0);
+    world.obstacles.push({
+      name: `ridge ${k}`, kind: 'riser',
+      shape: { type: 'box', half: [(stairs.run - usable(stairs.run)) / 2, stairs.width / 2, height / 2] },
+      frame: { p: [(k - 1) * stairs.run - stairs.nosing, 0, (k - 1) * stairs.rise + height / 2], r: IDENTITY },
+    });
+  }
+}
 const d: RobotDesign = saved ? saved.design : defaultDesign();
 if (arg('leg')) d.leg = arg('leg') as RobotDesign['leg'];
 const sliding = d.leg === 'sliding';
@@ -60,6 +90,15 @@ const SLIDE_FREE: RobotDesign['limits']['slide'] = [0.02, 1.5];
 const SLIDE_LEAST = crownHeight(d) + d.linkRadius + 0.01;
 const SLIDE_SPARE = 0.01;
 const rough = saved ? saved.gait : defaultGait();
+/** How far from the middle of a tread a wheel may stand. */
+const ONTO = (run: number) => usable(run) / 2 - 0.017;
+const reached = Math.max(...rough.ground.map((p) => Math.abs(p[0])));
+if (reached > ONTO(stairs.run) || stairs.run !== oldRun) for (const p of rough.ground) p[0] *= ONTO(stairs.run) / Math.max(reached, ONTO(oldRun));
+if (stairs.rise !== oldRise) {
+  // Lift as far above the steps as before, and keep the hub at the same height above them.
+  for (const p of rough.air) p[2] = p[0] + ((p[2] - p[0]) * oldRise) / stairs.rise;
+  rough.hubZ += 1.5 * (stairs.rise - oldRise);
+}
 const g = withPathPoints(rough, stairs, number('air', rough.air.length), number('ground', rough.ground.length));
 if (arg('ankle-min')) d.limits.ankle[0] = number('ankle-min', 0) * DEG;
 if (arg('yaw-max')) d.limits.yaw = [-number('yaw-max', 0) * DEG, number('yaw-max', 0) * DEG];
@@ -74,12 +113,12 @@ function vary(target: object, key: string | number, min: number, max: number) {
   variables.push({ get: () => t[key], set: (v) => { t[key] = v; }, min, max });
 }
 
-vary(g, 'swing', 0.3, 0.92);
+if (!sameRobot) vary(g, 'swing', 0.3, 0.92);
 vary(g, 'hubX', 0.6, 2.1);
 vary(g, 'hubY', -0.2, 0.2);
 vary(g, 'hubZ', 0.4, 1.9);
 for (const p of g.ground) {
-  vary(p, 0, -0.11, 0.11);
+  vary(p, 0, -ONTO(stairs.run), ONTO(stairs.run));
   vary(p, 1, -0.42, 0.42);
 }
 g.air.forEach((p, i) => {
@@ -110,7 +149,7 @@ if (process.argv.includes('--dims')) {
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 function apply(x: number[]) {
   variables.forEach((v, i) => v.set(v.min + (v.max - v.min) * clamp01(x[i])));
-  d.hubRadius = Math.max(0.08, d.hipRadius);
+  if (!sameRobot) d.hubRadius = Math.max(0.08, d.hipRadius);
   g.hub = hubTimes(g).map((t) => hubWave.map(([s1, c1, s2, c2], axis) => {
     const a = 2 * Math.PI * t;
     const wave = s1 * Math.sin(a) + c1 * Math.cos(a) + s2 * Math.sin(2 * a) + c2 * Math.cos(2 * a);
@@ -131,9 +170,10 @@ const GAP_MARGIN = 0.015;
 /** 0 when every margin is met; worst cases dominate. Also prefers gentle joint motion. */
 function cost(x: number[], report?: (line: string) => void): number {
   apply(x);
-  if (sliding) d.limits.slide = SLIDE_FREE;
+  const fitShin = sliding && !sameRobot;
+  if (fitShin) d.limits.slide = SLIDE_FREE;
   const gait = buildGait(d, stairs, g);
-  if (sliding) {
+  if (fitShin) {
     const used = Array.from({ length: SAMPLES + 1 }, (_, i) => gait.pose(2 + i / SAMPLES).state.legs.map((j) => j.slide)).flat();
     // The motion stays the same within these limits; they set the length of the shin's tubes.
     d.limits.slide = [Math.min(...used) - SLIDE_SPARE, Math.max(...used) + SLIDE_SPARE];
@@ -160,7 +200,7 @@ function cost(x: number[], report?: (line: string) => void): number {
     previous = state;
     states.push(state);
   }
-  if (sliding) note('slide', 1 + (SLIDE_LEAST - d.limits.slide[0]) / 0.02);
+  if (fitShin) note('slide', 1 + (SLIDE_LEAST - d.limits.slide[0]) / 0.02);
   // The wheel's own path against the stairs and walls. Unlike the full check this works however badly
   // the legs fit, and it looks closely enough to see a wheel clip a step in passing.
   let clash = 0;

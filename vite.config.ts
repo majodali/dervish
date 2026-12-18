@@ -46,4 +46,4 @@ const solutions = (): Plugin => ({
   },
 });
 
-export default defineConfig({ plugins: [solutions()], build: { target: 'es2022' } });
+export default defineConfig({ plugins: [solutions()], build: { target: 'es2022', rollupOptions: { input: ['index.html', 'drive.html'] } }, worker: { format: 'es' } });

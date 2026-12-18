@@ -58,6 +58,37 @@ npm run tune -- --from="solutions/saved/My climb.json" --out="solutions/saved/My
 
 Options to include leg lengths, reduce sway, or prefer short legs are listed in `tools/tune-climb.ts`.
 
+## Driving
+
+*Drive the robot*, at the bottom of the page (or `/drive.html`), is a simulated robot that follows a path across floors,
+stairs and boxes by itself. Choose a course, press *Go*, and push it around.
+
+- Grey line and points: the path asked for. Dark line: the hub's planned path, blue where it steps and red where it can't.
+- Click a point of the path, or the handle above a box, and drag the arrows to change the course. It plans again each time.
+- *Steps really higher by* makes the stairs differ from what the robot sees. It feels for each step, and adjusts.
+
+How it works:
+
+1. **Plan** (`plan.ts`). The floor is for rolling: three wheels down, no stepping. Where the height changes, or something is
+   in the way, the terrain is cut into footholds and the robot pirouettes across them. Its motion is blended from tuned
+   strides (`strides.json`), one for each distance between footholds. They work for any rise up to the one they were tuned
+   at, because the arms are level and the shins vertical. Drifting sideways changes only the wheels' headings, so stairs can
+   be climbed at an angle. The path is moved only where walls or tread ends are in the way, and the whole plan is checked.
+2. **Drive** (`driver.ts`). 120 times a second, it compares what the robot senses with the plan and sets each motor's speed.
+   It slows down for fast joints, bends and errors, and waits until a wheel has found the ground.
+3. **Robot** (`robot-sim.ts`). A stand-in for the real thing: motors respond with a delay and have top speeds, wheels roll only
+   where they point, and the body goes where the wheels take it. There is no weight or momentum.
+
+What it can't do yet, and says so in the panel: step over anything deeper than the strides allow (`over.depth` in
+`strides.json`), get onto a platform shorter than 1.1 m, cross obstacles close together at different angles, or handle
+anything lying on the stairs. Steps must all be the same size.
+
+The driver sees only `Senses` and returns only `Commands`, so a trained model can replace it, and a vision system can
+supply the `Course`.
+
+To make strides for a different robot, tune a climb for each tread depth (`npm run tune -- --same-robot --flush --run=0.28 ...`),
+collect them with `npm run strides -- folder`, then tune stepping over things with `npm run tune-over` and collect again.
+
 ## Solutions
 
 A solution holds everything: robot, joint limits, masses, stairs, and the paths of the wheels and hub.
@@ -105,8 +136,11 @@ are telescoping tubes, the outer one fixed to the arm. Tube lengths follow from 
   - `presets.ts` starting poses
   - `gait.ts` the climb, worked out from the paths of the wheels and hub
   - `climb.ts` checks and sums up a whole climb
-- `src/viewer`: Three.js scene, control panel and timeline.
-- `tools`: the search.
+  - `course.ts`, `courses.ts` floors, stairs, boxes and paths to drive
+  - `strides.ts`, `plan.ts`, `smooth.ts` the planner
+  - `driver.ts` the controller, `robot-sim.ts` the robot it is tried on
+- `src/viewer`: Three.js scene, control panel and timeline. `drive.ts` is the driving page.
+- `tools`: the search, and collecting its results into strides.
 
 ## Limits of the checks
 

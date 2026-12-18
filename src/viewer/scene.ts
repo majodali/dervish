@@ -226,7 +226,7 @@ export class SceneView {
       (o.material as THREE.Material).dispose();
     }
     this.stairs.clear();
-    const colours = { floor: '#c9d0d8', tread: '#d8b98f', riser: '#efe9df', wall: '#8fa3b8', rail: '#7b5a3a' };
+    const colours = { floor: '#c9d0d8', tread: '#d8b98f', riser: '#efe9df', wall: '#8fa3b8', rail: '#7b5a3a', box: '#c98b6b' };
     for (const o of obstacles) {
       const wall = o.kind === 'wall';
       const mesh = new THREE.Mesh(geometryFor(o.shape), new THREE.MeshStandardMaterial({

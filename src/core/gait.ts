@@ -74,7 +74,7 @@ export const defaultGait = (): GaitParams => ({
 const GRID = 240;
 
 /** Cubic through (0, a) and (1, b) with end slopes da, db. */
-function hermite(t: number, a: number, da: number, b: number, db: number): number {
+export function hermite(t: number, a: number, da: number, b: number, db: number): number {
   const [t2, t3] = [t * t, t * t * t];
   return a * (2 * t3 - 3 * t2 + 1) + da * (t3 - 2 * t2 + t) + b * (3 * t2 - 2 * t3) + db * (t3 - t2);
 }
@@ -83,7 +83,7 @@ function hermite(t: number, a: number, da: number, b: number, db: number): numbe
  * Smooth curve through knots at increasing times. Each slope depends only on its neighbours, so
  * moving one knot leaves distant parts of the curve alone.
  */
-function curve(times: number[], values: number[], slopes?: number[]): (t: number) => number {
+export function curve(times: number[], values: number[], slopes?: number[]): (t: number) => number {
   const m = slopes ?? values.map((_, i) => {
     const [a, b] = [Math.max(0, i - 1), Math.min(values.length - 1, i + 1)];
     return (values[b] - values[a]) / (times[b] - times[a]);

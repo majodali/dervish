@@ -2,14 +2,19 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { balance, centreOfMass, type Balance } from './balance';
 import { legName, type RobotDesign } from './design';
 import { footPose, limitedJoints, showJoint, type RobotState } from './kinematics';
-import { dist, dot, sub, toQuat, type Vec3 } from './math';
+import { IDENTITY, dist, dot, sub, toQuat, unrotate, type Vec3 } from './math';
 import { mayCollide, robotParts, type Part, type Shape, type Solid } from './parts';
 import { buildStairs, heightAt, type Obstacle, type StairSpec } from './stairs';
 
 /** Rapier is used purely as a distance calculator; nothing is simulated. */
 export const initCollision = () => RAPIER.init();
 
-export interface World { stairs: StairSpec; obstacles: Obstacle[] }
+export interface World {
+  stairs: StairSpec;
+  obstacles: Obstacle[];
+  /** Height of the surface under (x, y), where it isn't just the stairs. */
+  heightAt?: (x: number, y: number) => number;
+}
 export const makeWorld = (stairs: StairSpec): World => ({ stairs, obstacles: buildStairs(stairs) });
 
 export interface Violation {
@@ -88,13 +93,21 @@ function axisGap(a: Solid, b: Solid): number {
   return Math.hypot(w[0] + s * u[0] - t * v[0], w[1] + s * u[1] - t * v[1], w[2] + s * u[2] - t * v[2]);
 }
 
+/** Lower bound on the distance from a solid to a box turned about the vertical. */
+function fromTurnedBox(a: Solid, b: Solid): number {
+  const { half } = b.shape as { half: Vec3 };
+  const p = unrotate(b.frame.r, sub(a.frame.p, b.frame.p));
+  return Math.hypot(...p.map((v, i) => Math.max(0, Math.abs(v) - half[i]))) - boundingRadius(a.shape) - BOUND_SLACK;
+}
+
 /** Cheap lower bound on the distance between two solids, so most pairs need no exact query. */
 export function lowerBound(a: Solid, b: Solid): number {
   if (b.shape.type !== 'box') {
     if (a.shape.type === 'capsule' && b.shape.type === 'capsule') return axisGap(a, b) - a.shape.radius - b.shape.radius - BOUND_SLACK;
     return dist(a.frame.p, b.frame.p) - boundingRadius(a.shape) - boundingRadius(b.shape);
   }
-  // Every box in this project is axis-aligned, so compare it with the box that just holds the other solid.
+  if (b.frame.r !== IDENTITY) return fromTurnedBox(a, b);
+  // Every other box in this project is axis-aligned, so compare it with the box that just holds the other solid.
   const { half } = b.shape;
   const { shape, frame: { p, r } } = a;
   const reach = (i: number) => (shape.type === 'capsule' ? Math.abs(r[1][i]) * shape.half + shape.radius : boundingRadius(shape));
@@ -130,10 +143,10 @@ export function contact(a: Solid, b: Solid, within: number): Contact | null {
  * above the surface and level with its top counts too.
  */
 export function standsOn(o: Obstacle, lowest: Vec3, c: Contact): boolean {
-  if (o.kind !== 'tread' && o.kind !== 'floor') return false;
+  if (o.kind !== 'tread' && o.kind !== 'floor' && o.kind !== 'box') return false;
   if (c.normal[2] > 0.99) return true;
   if (o.shape.type !== 'box' || Math.abs(c.distance) > PLANTED_TOLERANCE) return false;
-  const [x, y, z] = sub(lowest, o.frame.p);
+  const [x, y, z] = unrotate(o.frame.r, sub(lowest, o.frame.p));
   const [hx, hy, hz] = o.shape.half;
   return Math.abs(x) <= hx && Math.abs(y) <= hy && Math.abs(z - hz) <= PLANTED_TOLERANCE;
 }
@@ -163,7 +176,7 @@ export function validate(d: RobotDesign, world: World, s: RobotState, search = S
   const parts = robotParts(d, s);
   const violations = limitViolations(d, s);
   const feet = s.legs.map((_, leg) => footPose(d, s, leg).point);
-  const wheels: WheelContact[] = feet.map((p) => ({ planted: false, gap: p[2] - heightAt(world.stairs, p[0], p[1]) }));
+  const wheels: WheelContact[] = feet.map((p) => ({ planted: false, gap: p[2] - (world.heightAt?.(p[0], p[1]) ?? heightAt(world.stairs, p[0], p[1])) }));
   let closest: Clearance | null = null;
 
   const record = (a: Part, b: { name: string }, c: Contact, involved: Part[]) => {
