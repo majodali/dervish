@@ -28,6 +28,14 @@
       "ankle": [
         -0.5235987755982988,
         2.6179938779914944
+      ],
+      "elbow": [
+        0.08726646259971647,
+        2.6179938779914944
+      ],
+      "slide": [
+        0.12,
+        0.7
       ]
     },
     "mass": {
@@ -36,7 +44,9 @@
       "forearm": 0.6,
       "shin": 0.5,
       "wheel": 0.8
-    }
+    },
+    "leg": "folding",
+    "shinTubes": 3
   },
   "stairs": {
     "risers": 7,
@@ -97,22 +107,59 @@
         3.3
       ]
     ],
-    "comX": 1.27,
-    "comZ": 0.75,
-    "swayX": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "swayZ": [
-      0,
-      0,
-      0,
-      0
-    ],
     "turn": 4,
     "turnSin": 0,
-    "turnCos": 0
+    "turnCos": 0,
+    "hubX": 1.3913,
+    "hubY": 0.1379,
+    "hubZ": 0.8996,
+    "balance": true,
+    "hub": [
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ],
+      [
+        null,
+        null,
+        null
+      ]
+    ]
   }
 }

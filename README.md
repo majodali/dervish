@@ -30,21 +30,22 @@ under 10 mm of clearance, and red where it is impossible. The panel on the left 
 All three wheels follow the same path, one step apart. To edit it, open *Climbing motion*, choose a leg, and drag the
 points: to begin with, three in the air and six on the tread. *Points in the air* and *Points on the tread* change how many
 there are, for closer control between steps. The path keeps roughly the same shape, most closely if the count doubles. The path is red where the wheel
-itself would hit the stairs or a wall, and amber where the climb is impossible for another reason, such as a joint limit. Everything else is worked
-out from the path: steering, joint angles, and the sideways sway needed to keep the centre of mass over the
-line between the two standing wheels. `Ctrl+Z` undoes.
+itself would hit the stairs or a wall, and amber where the climb is impossible for another reason, such as a joint limit. Steering and
+joint angles follow from the paths of the wheels and the hub. `Ctrl+Z` undoes.
 
 Joints never pass their limits or jump. A leg that can't follow its path gets as close as it can and turns red, and the
 panel says which joint is at its limit. *Joint limits*, below *Climbing motion*, are editable and part of the solution.
 
-Choose *Hub* to edit the hub's path. It has a point for every point of the wheel's path, at the same moments of leg A's
-cycle, so point 4 of the wheel and point 4 of the hub belong together. Each direction (forward, left, height) is either
-free, so it follows from the rest, or fixed. Dragging a point fixes only the directions it moves in. Points with anything
-fixed are red; free ones are grey.
+Choose *Hub* to edit the hub's path. The hub repeats its motion every step, while a wheel takes three, so its points all
+lie within one step, evenly spaced. There are as many as the wheel's path has. Dragging a point changes every step alike.
+Each direction (forward, left, height) of a point is either fixed (red) or free (grey), in which case it follows smoothly
+from the points around it. *Hub height*, *ahead* and *left* move the whole path, and *Straighten hub path* makes it a
+straight line at constant speed.
 
-The hub repeats its motion every step, while a wheel takes three, so a fixed point applies to all three steps. Points
-within 1/20 of a step of each other in that motion are linked: fixing one frees the others, and they turn red together.
-With two wheels down the sideways position is set by balance, so fixing it then usually makes the robot tip.
+The centre of mass has no path: it is wherever the robot puts it, and is drawn in purple. The only thing that acts on it
+is *Balance on two wheels*, which shifts the hub level, by the least that keeps the centre of mass over the line between
+the standing wheels. The path you asked for is then drawn in grey beside the hub's real one, and the panel shows the largest
+shift. Untick it to make the hub follow its points exactly; the climb is then marked wherever the robot would tip.
 
 The search starts from a rough sketch, or from a solution, and looks for more margin. It then checks the whole climb
 finely and prints VALID or NOT VALID:
@@ -100,7 +101,7 @@ are telescoping tubes, the outer one fixed to the arm. Tube lengths follow from 
   - `validate.ts`, `balance.ts` the checks
   - `motion.ts` moves in small steps and stops at the first impossible pose
   - `presets.ts` starting poses
-  - `gait.ts` the climb, worked out from the wheel path
+  - `gait.ts` the climb, worked out from the paths of the wheels and hub
   - `climb.ts` checks and sums up a whole climb
 - `src/viewer`: Three.js scene, control panel and timeline.
 - `tools`: the search.

@@ -46,21 +46,20 @@ describe('solutions', () => {
     expect(store.list()[0].solution).toEqual(make(0.35));
   });
 
-  test('a file from before the hub path was added still opens, saves and is otherwise unchanged', () => {
-    const { hub: _, ...oldGait } = defaultGait();
+  test('a file from before there was a choice of leg still opens, saves and is otherwise unchanged', () => {
+    const { leg: _, shinTubes: __, ...oldDesign } = make().design;
     mkdirSync(join(root, 'saved'));
-    writeFileSync(join(root, 'saved', 'Old.json'), JSON.stringify({ ...make(), gait: oldGait }));
+    writeFileSync(join(root, 'saved', 'Old.json'), JSON.stringify({ ...make(), design: oldDesign }));
     const opened = parseSolution(store.list()[0].solution)!;
     expect(opened).toEqual(make());
     store.save('Old', make(0.4), opened);
     expect(isSolution(store.list()[0].solution)).toBe(true);
   });
 
-  test('four hub points from an earlier version are carried over', () => {
-    const old = { ...make(), gait: { ...defaultGait(), hub: [[null, null, 0.8], [null, null, null], [1.3, null, null], [null, null, null]] } };
-    const { hub } = parseSolution(JSON.parse(JSON.stringify(old)))!.gait;
-    expect(hub).toHaveLength(9);
-    expect(hub.flatMap((p) => p.filter((v) => v !== null)).sort()).toEqual([0.8, 1.3]);
+  test('a file without a path for the hub is refused rather than misread', () => {
+    const { hubX: _, hubY: __, hubZ: ___, ...old } = defaultGait();
+    expect(parseSolution({ ...make(), gait: { ...old, comX: 1.27, comZ: 0.75 } })).toBeNull();
+    expect(parseSolution({ ...make(), gait: { ...defaultGait(), hub: defaultGait().hub.slice(1) } })).toBeNull();
   });
 
   test('deleting keeps a copy in the trash', () => {

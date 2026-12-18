@@ -16,9 +16,10 @@
  *     --seed=1 --evals=20000
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { balance, centreOfMass } from '../src/core/balance';
 import { aboveHub, climbProblems, pathGap } from '../src/core/climb';
 import { defaultDesign, type RobotDesign } from '../src/core/design';
-import { MISS_TOLERANCE, buildGait, defaultGait, withPathPoints, type GaitParams, type Harmonics, type Vec2 } from '../src/core/gait';
+import { MISS_TOLERANCE, buildGait, defaultGait, hubOffset, hubTimes, withPathPoints, type GaitParams, type HubPoint, type Vec2 } from '../src/core/gait';
 import { SLIDE_PER_RADIAN, crownHeight, legJoints, limitedJoints } from '../src/core/kinematics';
 import { DEG, wrap, type Vec3 } from '../src/core/math';
 import { parseSolution, type Solution } from '../src/core/solution';
@@ -72,8 +73,9 @@ function vary(target: object, key: string | number, min: number, max: number) {
 }
 
 vary(g, 'swing', 0.3, 0.92);
-vary(g, 'comX', 0.8, 1.9);
-vary(g, 'comZ', 0.4, 1.25);
+vary(g, 'hubX', 0.6, 2.1);
+vary(g, 'hubY', -0.2, 0.2);
+vary(g, 'hubZ', 0.4, 1.9);
 for (const p of g.ground) {
   vary(p, 0, -0.11, 0.11);
   vary(p, 1, -0.42, 0.42);
@@ -84,10 +86,15 @@ g.air.forEach((p, i) => {
   vary(p, 1, -0.45, 0.3);
   vary(p, 2, 0.25 + 3.5 * q, 3 + 2.6 * q);
 });
-for (let i = 0; i < 4; i++) {
-  vary(g.swayX, i, i < 2 ? -0.05 : -0.025, i < 2 ? 0.05 : 0.025);
-  vary(g.swayZ, i, i < 2 ? -0.05 : -0.025, i < 2 ? 0.05 : 0.025);
-}
+/**
+ * Changes to the hub's points, in metres: once-per-step sine and cosine, then twice-per-step, for each
+ * direction. That keeps the hub's motion smooth, with the same freedom however many points it has.
+ */
+const hubWave = [0, 1, 2].map(() => [0, 0, 0, 0]);
+for (const wave of hubWave) wave.forEach((_, i) => vary(wave, i, i < 2 ? -0.15 : -0.06, i < 2 ? 0.15 : 0.06));
+const hubStart = structuredClone(g);
+/** The hub's path before the search, at any moment of the step. */
+const hubBefore = [0, 1, 2].map((axis) => hubOffset(hubStart, axis));
 vary(g, 'turn', 2.2, 6);
 vary(g, 'turnSin', -0.8, 0.8);
 vary(g, 'turnCos', -0.8, 0.8);
@@ -102,6 +109,11 @@ const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 function apply(x: number[]) {
   variables.forEach((v, i) => v.set(v.min + (v.max - v.min) * clamp01(x[i])));
   d.hubRadius = Math.max(0.08, d.hipRadius);
+  g.hub = hubTimes(g).map((t) => hubWave.map(([s1, c1, s2, c2], axis) => {
+    const a = 2 * Math.PI * t;
+    const wave = s1 * Math.sin(a) + c1 * Math.cos(a) + s2 * Math.sin(2 * a) + c2 * Math.cos(2 * a);
+    return hubBefore[axis](t) + wave / (axis === 0 ? stairs.run : 1);
+  }) as HubPoint);
 }
 
 // ---- Cost ----
@@ -162,7 +174,13 @@ function cost(x: number[], report?: (line: string) => void): number {
   }
   note('steer speed', (peak.steer / DEG - 1500) / 1000);
 
-  const path = states.map((_, i) => gait.com(2 + i / SAMPLES));
+  // Whether it would topple needs no collision check.
+  const path = states.map((state, i) => {
+    const com = centreOfMass(d, state);
+    const { support, offset } = balance(com, gait.feet(2 + i / SAMPLES).filter((f) => f.planted).map((f) => f.point));
+    if (support === 'tipping') note('balance', 1 + offset / 0.01);
+    return com;
+  });
   const sway = [0, 1, 2].map((axis) => {
     const off = path.map((p, i) => p[axis] - [stairs.run, 0, stairs.rise][axis] * (i / SAMPLES));
     return Math.max(...off) - Math.min(...off);
@@ -191,7 +209,6 @@ function cost(x: number[], report?: (line: string) => void): number {
         hits[v.message] = Math.max(hits[v.message] ?? 0, Math.round(v.depth * 1000));
       }
       if (r.closest) note('gap', 1 - r.closest.distance / GAP_MARGIN);
-      if (r.balance.support === 'tipping') note('balance', 1 + r.balance.offset / 0.01);
       gait.feet(2 + i / SAMPLES).forEach((f, leg) => {
         if (f.planted && !r.wheels[leg].planted) note('tread', 2);
       });
@@ -224,14 +241,14 @@ const gait: GaitParams = {
   swing: tidy(g.swing),
   ground: g.ground.map((p) => p.map(tidy) as Vec2),
   air: g.air.map((p) => p.map(tidy) as Vec3),
-  comX: tidy(g.comX),
-  comZ: tidy(g.comZ),
-  swayX: g.swayX.map(tidy) as Harmonics,
-  swayZ: g.swayZ.map(tidy) as Harmonics,
+  hubX: tidy(g.hubX),
+  hubY: tidy(g.hubY),
+  hubZ: tidy(g.hubZ),
+  balance: g.balance,
   turn: tidy(g.turn),
   turnSin: tidy(g.turnSin),
   turnCos: tidy(g.turnCos),
-  hub: g.hub,
+  hub: g.hub.map((p) => p.map((v) => tidy(v!)) as HubPoint),
 };
 for (const key of ['hubRadius', 'hipRadius', 'thigh', 'forearm', 'shin'] as const) d[key] = tidy(d[key]);
 d.limits.slide = d.limits.slide.map(tidy) as RobotDesign['limits']['slide'];

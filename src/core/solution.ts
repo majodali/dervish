@@ -1,6 +1,6 @@
 /** A complete, self-contained design: robot, stairs and climb. Nothing is looked up from defaults later. */
 import { defaultDesign, type RobotDesign } from './design';
-import { defaultGait, freeHub, hubTimes, moveHubPoints, type GaitParams, type HubPoint } from './gait';
+import { defaultGait, type GaitParams } from './gait';
 import { defaultStairs, type StairSpec } from './stairs';
 
 /** Most points a wheel path may have in the air, or on the tread. */
@@ -47,25 +47,16 @@ function fill(defaults: object, value: object): object {
   return out;
 }
 
-/** Earlier files have no hub points, or four at times of their own. */
-function withHub(gait: GaitParams): GaitParams {
-  if (!Array.isArray(gait.air) || !Array.isArray(gait.ground)) return gait; // rejected later
-  const count = gait.air.length + gait.ground.length;
-  const hub = gait.hub as HubPoint[] | undefined;
-  if (!hub) return { ...gait, hub: freeHub(count) };
-  if (!Array.isArray(hub) || hub.length !== 4 || count === 4 || !hub.every(Array.isArray)) return gait;
-  const rest = 1 - gait.swing;
-  const times = [gait.swing / 4, (3 * gait.swing) / 4, gait.swing + rest / 3, gait.swing + (2 * rest) / 3];
-  return { ...gait, hub: moveHubPoints(hub, times, hubTimes(gait)) };
-}
-
-/** A solution read from outside, or null. Older ones lack the hub's path and the choice of leg, so those are added. */
+/**
+ * A solution read from outside, or null. Older ones lack the choice of leg, so it is added.
+ * Those from before the hub had its own path, when the centre of mass had one instead, can't be read.
+ */
 export function parseSolution(value: unknown): Solution | null {
   const { gait, design } = (value ?? {}) as Partial<Solution>;
   if (!gait || typeof gait !== 'object' || !design || typeof design !== 'object') return null;
   const { leg, shinTubes, limits: { elbow, slide } } = defaultDesign();
   const upgraded = {
-    ...(value as object), gait: withHub(gait), design: fill({ leg, shinTubes, limits: { elbow, slide } }, design),
+    ...(value as object), gait, design: fill({ leg, shinTubes, limits: { elbow, slide } }, design),
   };
   return isSolution(upgraded) ? upgraded : null;
 }

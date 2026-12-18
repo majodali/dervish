@@ -9,6 +9,8 @@ interface Entry { solution: Solution; base: boolean }
 
 const DRAFTS = 'dervish-drafts';
 const CURRENT = 'dervish-current';
+/** Unsaved edits this version can't read, kept in case they are wanted. */
+const UNREADABLE = 'dervish-unreadable-drafts';
 
 const baseFiles = import.meta.glob<unknown>('../../solutions/base/*.json', { eager: true, import: 'default' });
 
@@ -37,6 +39,7 @@ export class Library {
       for (const [name, value] of Object.entries(drafts)) {
         const draft = parseSolution(value);
         if (this.entries.has(name) && draft) this.drafts[name] = draft;
+        else if (!draft) sessionStorage.setItem(`${UNREADABLE}: ${name}`, JSON.stringify(value));
       }
     } catch {
       // Unreadable drafts are dropped.

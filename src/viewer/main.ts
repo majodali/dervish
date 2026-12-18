@@ -1,9 +1,9 @@
 import GUI, { type Controller } from 'lil-gui';
 import * as THREE from 'three';
-import { balancedBody } from '../core/balance';
+import { balancedBody, centreOfMass } from '../core/balance';
 import { legName, motorCount, type LegType, type Range } from '../core/design';
 import { analyseClimb, climbProblems, type ClimbAnalysis } from '../core/climb';
-import { buildGait, freeHub, hubTimes, knotTimes, linkedHubPoints, withPathPoints, type Gait } from '../core/gait';
+import { buildGait, freeHub, hubTimes, knotTimes, withPathPoints, type Gait } from '../core/gait';
 import { footPose, showJoint, solvePose, type BodyPose, type JointName, type LimitName, type RobotState } from '../core/kinematics';
 import { DEG, nearest, sub, wrap, type Vec3 } from '../core/math';
 import { applyMove, type Move } from '../core/motion';
@@ -108,12 +108,16 @@ function drawPaths(analysed: ClimbAnalysis | null) {
   const edited = editedLeg();
   const editingHub = options.edit === 'Hub';
   const feet = times.map((t) => gait.feet(t));
+  const poses = times.map((t) => gait.pose(t));
   view.setPaths(options.paths ? [
     ...LEG_COLOURS.slice(0, design.legs).map((colour, leg) => ({
       colour, points: feet.map((f) => f[leg].point), marks: !editingHub && (edited === null || edited === leg) ? marks(leg) : undefined,
     })),
-    { colour: '#7a1fa2', points: times.map(gait.com) },
-    ...(editingHub ? [{ colour: HUB_PATH, points: times.map((t) => gait.pose(t).state.body.p), marks: marks(null) }] : []),
+    { colour: '#7a1fa2', points: poses.map((p) => centreOfMass(design, p.state)) },
+    ...(editingHub ? [
+      { colour: HUB_PATH, points: poses.map((p) => p.state.body.p), marks: marks(null) },
+      ...(gait.balanceShift() > 1e-3 ? [{ colour: FREE_POINT, points: times.map(gait.hubPath) }] : []),
+    ] : []),
   ] : []);
 }
 
@@ -139,31 +143,36 @@ function rebuildClimb() {
 const HUB_PATH = '#2b3138';
 const FREE_POINT = '#9aa5b1';
 const editedLeg = () => (/^Leg /.test(options.edit) ? options.edit.charCodeAt(4) - 65 : null);
-/** The hub's points are shown over leg A's cycle, so each is at the same moment as that wheel's point. */
-const hubPointTimes = () => hubTimes(gaitParams).map((t) => cycleStart(0) + t);
+/** The step in which the hub's points are shown: the middle one of leg A's cycle. */
+const HUB_STEP = 1;
+const hubPointTimes = () => hubTimes(gaitParams).map((t) => HUB_STEP + t);
 
 /** When the path being edited passes each of its points. */
 function editTimes(): number[] {
   const leg = editedLeg();
   return options.edit === 'Hub' ? hubPointTimes() : leg === null ? [] : pointTimes(leg);
 }
-/** Where they are now. */
+/** Where they are now. The hub's are on the path it is asked to follow, before any shift to balance. */
 function editPoint(index: number): Vec3 {
   const t = editTimes()[index];
   const leg = editedLeg();
-  return leg === null ? gait.pose(t).state.body.p : gait.feet(t)[leg].point;
+  return leg === null ? gait.hubPath(t) : gait.feet(t)[leg].point;
 }
 
-/** Hub positions are stored relative to steady travel, so each repeats on every step. */
+/** Hub points are stored as offsets from steady travel, so each repeats on every step. */
 const hubBase = (index: number): Vec3 => {
   const t = hubPointTimes()[index];
-  return [treadCentre(stairs, 0) + t * stairs.run, 0, t * stairs.rise];
+  return [treadCentre(stairs, 0) + (gaitParams.hubX + t) * stairs.run, gaitParams.hubY, gaitParams.hubZ + t * stairs.rise];
 };
 function fixHub(index: number, axis: number, position: number | null) {
   const value = position === null ? null : (position - hubBase(index)[axis]) / (axis === 0 ? stairs.run : 1);
   gaitParams.hub[index][axis] = value;
-  // Points at the same moment of the repeating motion can't be fixed separately.
-  if (value !== null) for (const k of linkedHubPoints(gaitParams, index)) gaitParams.hub[k][axis] = null;
+}
+
+/** Move a hub point along one axis. If nothing was fixed there, fix the rest where they are, so only this stretch moves. */
+function moveHub(index: number, axis: number, position: number) {
+  if (gaitParams.hub.every((p) => p[axis] === null)) for (const p of gaitParams.hub) p[axis] = 0;
+  fixHub(index, axis, position);
 }
 
 /** Every leg follows the same path. This is when the edited leg starts its first complete cycle. */
@@ -181,7 +190,7 @@ function showPoints() {
   view.setPoints(editTimes().map((_, i) => ({
     p: editPoint(i),
     colour: i === selected ? '#111111' : leg !== null ? LEG_COLOURS[leg]
-      : [i, ...linkedHubPoints(gaitParams, i)].some((k) => gaitParams.hub[k].some((v) => v !== null)) ? '#d0021b' : FREE_POINT,
+      : gaitParams.hub[i].some((v) => v !== null) ? '#d0021b' : FREE_POINT,
   })), selected);
 }
 
@@ -190,7 +199,7 @@ function movePoint(index: number, [x, y, z]: Vec3) {
   if (leg === null) {
     // Dragging fixes only the directions it moves the hub in; the others stay as they were.
     const now = dragStart ?? editPoint(index);
-    [x, y, z].forEach((v, axis) => { if (Math.abs(v - now[axis]) > 1e-5) fixHub(index, axis, v); });
+    [x, y, z].forEach((v, axis) => { if (Math.abs(v - now[axis]) > 1e-5) moveHub(index, axis, v); });
     rebuildClimb();
     showClimb(editTimes()[index], false);
     return;
@@ -500,7 +509,7 @@ function addHubControls(folder: GUI) {
     const position = {
       get value() { return options.edit === 'Hub' ? editPoint(point())[axis] * 1000 : 0; },
       set value(v: number) {
-        if (chosen() !== null) change(() => fixHub(point(), axis, v / 1000));
+        if (chosen() !== null) change(() => moveHub(point(), axis, v / 1000));
       },
     };
     poseControls.push(
@@ -508,7 +517,7 @@ function addHubControls(folder: GUI) {
       folder.add(position, 'value', ...ranges[axis], 1).decimals(1).name(`${label} (mm)`),
     );
   });
-  folder.add({ free: () => change(() => { gaitParams.hub = freeHub(gaitParams.hub.length); }) }, 'free').name('Free all hub points');
+  folder.add({ free: () => change(() => { gaitParams.hub = freeHub(gaitParams.hub.length); }) }, 'free').name('Straighten hub path');
 }
 
 function buildPanel() {
@@ -572,8 +581,7 @@ function buildPanel() {
   motion.add(options, 'edit', ['None', ...Array.from({ length: design.legs }, (_, i) => `Leg ${legName(i)} wheel`), 'Hub']).name('Edit path of')
     .onChange(() => {
       hubFolder.show(options.edit === 'Hub');
-      // Points match up between paths, so switching stays at the same moment.
-      select(options.edit === 'None' ? null : { point: selectedPoint() ?? 0 });
+      select(options.edit === 'None' ? null : { point: 0 });
       drawPaths(climb);
     });
   const hubFolder = motion.addFolder('Hub point');
@@ -588,7 +596,7 @@ function buildPanel() {
         const count = { air: gaitParams.air.length, ground: gaitParams.ground.length, [key]: n };
         Object.assign(gaitParams, withPathPoints(gaitParams, stairs, count.air, count.ground));
         gaitChanged();
-        if (editedLeg() !== null) select({ point: 0 });
+        if (options.edit !== 'None') select({ point: 0 });
       },
     };
     // Each change resamples the path, so wait for the slider to be released rather than wear it down on the way.
@@ -615,19 +623,17 @@ function buildPanel() {
   };
   const whole = () => gaitParams;
   gaitSlider(motion, whole, 'swing', 'Two-wheel share (%)', 0.01, 20, 95, 1);
-  gaitSlider(motion, whole, 'comZ', 'Centre of mass height (mm)', 0.001, 300, 1300, 1);
-  gaitSlider(motion, whole, 'comX', 'Centre of mass ahead (runs)', 1, 0.7, 2, 0.01);
+  gaitSlider(motion, whole, 'hubZ', 'Hub height (mm)', 0.001, 300, 2000, 1);
+  gaitSlider(motion, whole, 'hubX', 'Hub ahead (runs)', 1, 0.5, 2.5, 0.01);
+  gaitSlider(motion, whole, 'hubY', 'Hub left (mm)', 0.001, -300, 300, 1);
+  const balancing = {
+    get value() { return gaitParams.balance; },
+    set value(on: boolean) { remember(); gaitParams.balance = on; gaitChanged(); },
+  };
+  motion.add(balancing, 'value').name('Balance on two wheels');
   gaitSlider(motion, whole, 'turn', 'Body heading at start (°)', DEG, 90, 360, 1);
   gaitSlider(motion, whole, 'turnSin', 'Turn wobble, sine (°)', DEG, -60, 60, 1);
   gaitSlider(motion, whole, 'turnCos', 'Turn wobble, cosine (°)', DEG, -60, 60, 1);
-  const sway = motion.addFolder('Added sway of centre of mass');
-  for (const [key, label] of [['swayX', 'Forward'], ['swayZ', 'Up']] as const) {
-    ['sine', 'cosine', 'double sine', 'double cosine'].forEach((part, i) => {
-      gaitSlider(sway, () => gaitParams[key], i as 0, `${label}, ${part} (mm)`, 0.001, -60, 60, 1);
-    });
-  }
-  sway.close();
-
   const limits = gui.addFolder('Joint limits (°)');
   const limit = (joint: LimitName, end: 0 | 1, min: number, max: number, only?: LegType) => {
     const unit = joint === 'slide' ? 0.001 : DEG;
@@ -740,7 +746,6 @@ function climbRows(climb: ClimbAnalysis): [string, string][] {
     [name[0].toUpperCase() + name.slice(1), `${showJoint(name, min)} to ${showJoint(name, max)}, peak ${showJoint(name, speed)}/step`]);
   const hits = climb.samples.filter((c) => c.pathHits.some(Boolean)).length;
   return [
-    ...(gait.hubError > 1e-3 ? [['Hub points', `Passes ${mm(gait.hubError)} from a fixed point: a leg flips there, or two are fixed at the same moment`] as [string, string]] : []),
     ['Whole climb', bad.length
       ? `Impossible for ${((100 * bad.length) / climb.samples.length).toFixed(0)}%; first at step ${bad[0].t.toFixed(2)}: ${bad[0].problems[0]}`
       : 'Possible throughout'],
@@ -752,6 +757,7 @@ function climbRows(climb: ClimbAnalysis): [string, string][] {
       ? `Up to ${mm(climb.legsAbove)}${Number.isFinite(climb.clearAbove) ? `; clear within ${mm(Math.max(0, climb.clearAbove))} of its axis` : ''}` : 'None'],
     ['Width used', `${mm(climb.left)} left, ${mm(-climb.right)} right of middle`],
     ['Wheel travel', `${mm(climb.wheelTravel)} per step`],
+    ...(gaitParams.balance ? [['Balance shift', `Moves the hub up to ${mm(gait.balanceShift())} off its path`] as [string, string]] : []),
     ['Mass sway', `${climb.sway.map((v) => (v * 1000).toFixed(0)).join(' / ')} mm forward / side / up`],
     ['Hub sway', `${climb.hubSway.map((v) => (v * 1000).toFixed(0)).join(' / ')} mm`],
   ];

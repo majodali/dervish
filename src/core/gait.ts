@@ -7,11 +7,11 @@
  *
  * The wheel path is the input: points on the tread and in the air. Everything else follows from it:
  *  - steering: a planted wheel always points along its path, so it never slips sideways;
- *  - sideways position of the centre of mass: with two wheels down it must be over the line between
- *    them. Forward and upward it moves at constant velocity (plus optional sway);
- *  - hub position and joint angles. Joints never pass their limits or turn faster than MAX_TURN_RATE;
- *    a leg that can't follow its path gets as close as it can.
- * Points of the hub's path can also be fixed, in any direction; the centre of mass then moves to suit.
+ *  - joint angles. Joints never pass their limits or turn faster than MAX_TURN_RATE; a leg that can't
+ *    follow its path gets as close as it can.
+ * The hub has a path of its own: steady travel in a straight line, plus the offsets of its points.
+ * The centre of mass has no path; it is wherever the robot puts it. With two wheels down, the hub
+ * shifts just enough to balance on the line between them, unless that is turned off.
  * The body turns steadily, 120 degrees per step, with an optional wobble.
  *
  * Descending is the same motion run backwards.
@@ -19,14 +19,11 @@
 import { centreOfMass } from './balance';
 import type { RobotDesign } from './design';
 import { footPose, legJoints, reachWithin, type BodyPose, type FootPose, type LegJoints, type RobotState } from './kinematics';
-import { DEG, add, dist, lerp, norm, scale, sub, wrap, type Vec3 } from './math';
+import { DEG, add, dist, lerp, nearest, scale, wrap, type Vec3 } from './math';
 import { treadCentre, type StairSpec } from './stairs';
 
 export type Vec2 = [number, number];
-/** Once-per-step sine and cosine, then twice-per-step, in metres. */
-export type Harmonics = [number, number, number, number];
-
-/** A point of the hub's path: forward, left, up. Null where it is left to follow from the rest. */
+/** A point of the hub's path: forward, left, up. Null where it follows smoothly from the points around it. */
 export type HubPoint = [number | null, number | null, number | null];
 
 /** Distances are metres unless given in stair runs or rises; times are fractions of a step. */
@@ -40,18 +37,19 @@ export interface GaitParams {
   ground: Vec2[];
   /** Wheel path in the air, equally spaced in time: forward (runs) and up (rises) from the tread it left, and left. */
   air: Vec3[];
-  /** Centre of mass at t = 0, from the middle of tread 0: forward (runs) and up. */
-  comX: number;
-  comZ: number;
-  swayX: Harmonics;
-  swayZ: Harmonics;
+  /** Hub at t = 0: forward from the middle of tread 0 (runs), left from the middle of the stairs, and up from the floor. */
+  hubX: number;
+  hubY: number;
+  hubZ: number;
+  /** Shift the hub to keep the centre of mass over the line between the wheels while only two are down. */
+  balance: boolean;
   /** Body heading at t = 0 (radians), and a once-per-step wobble added to the steady turn. */
   turn: number;
   turnSin: number;
   turnCos: number;
   /**
-   * Hub positions at the same times as the wheel's points (those in the air, then on the tread), less steady travel (one run and rise per step): forward (runs) from
-   * the middle of tread 0, left and up (metres) from the middle of the stairs and the floor.
+   * Offsets of the hub from steady straight-line travel, at `hubTimes`: forward (runs), left and up (metres).
+   * There are as many as there are points on the wheel's path.
    */
   hub: HubPoint[];
 }
@@ -63,10 +61,10 @@ export const defaultGait = (): GaitParams => ({
   swing: 0.5,
   ground: [[0, -0.28], [0, 0.15], [0, 0.25], [0, 0], [0, -0.25], [0, -0.28]],
   air: [[0.5, -0.3, 1.5], [1.5, -0.35, 2.5], [2.5, -0.33, 3.3]],
-  comX: 1.27,
-  comZ: 0.75,
-  swayX: [0, 0, 0, 0],
-  swayZ: [0, 0, 0, 0],
+  hubX: 1.27,
+  hubY: 0,
+  hubZ: 0.95,
+  balance: true,
   turn: 4,
   turnSin: 0,
   turnCos: 0,
@@ -104,11 +102,6 @@ function periodic(times: number[], values: number[]): (phase: number) => number 
   return curve([-1, 0, 1].flatMap((n) => times.map((t) => t + n)), [values, values, values].flat());
 }
 
-const harmonics = (h: Harmonics, t: number) => {
-  const a = 2 * Math.PI * t;
-  return h[0] * Math.sin(a) + h[1] * Math.cos(a) + h[2] * Math.sin(2 * a) + h[3] * Math.cos(2 * a);
-};
-
 /** Times of the path's points, in steps since the leg lifted off: first those in the air, then on the tread. */
 export function knotTimes(g: GaitParams): { air: number[]; ground: number[] } {
   return {
@@ -117,46 +110,22 @@ export function knotTimes(g: GaitParams): { air: number[]; ground: number[] } {
   };
 }
 
-/** Times of the hub's points: the same moments of a leg's three-step cycle as the wheel's points. */
-export function hubTimes(g: GaitParams): number[] {
-  const { air, ground } = knotTimes(g);
-  return [...air, ...ground];
-}
-
-/** Hub points closer together than this, in steps, count as the same moment. */
-const SAME_MOMENT = 0.05;
 /** The hub repeats its motion every step, so only the time within a step matters. */
 const withinStep = (t: number) => {
   const phase = t - Math.floor(t);
   return phase > 1 - 1e-9 ? 0 : phase;
 };
-const apart = (a: number, b: number) => {
-  const gap = Math.abs(withinStep(a) - withinStep(b));
-  return Math.min(gap, 1 - gap);
-};
-/** Other hub points at the same moment of the repeating motion as point k; only one of them can be fixed. */
-export function linkedHubPoints(g: GaitParams, k: number): number[] {
-  const times = hubTimes(g);
-  return times.flatMap((t, i) => (i !== k && apart(t, times[k]) < SAME_MOMENT ? [i] : []));
+
+/** Times of the hub's points: as many as the wheel's path has, evenly spaced through the hub's one-step cycle. */
+export function hubTimes(g: GaitParams): number[] {
+  return g.hub.map((_, i) => i / g.hub.length);
 }
 
-/** Carry fixed hub points over to a path with points at other times: each goes to the nearest new one. */
-export function moveHubPoints(hub: HubPoint[], from: number[], to: number[]): HubPoint[] {
-  const next = freeHub(to.length);
-  for (const axis of [0, 1, 2]) {
-    const pins = hub.flatMap((p, k) => (p[axis] === null ? [] : [{ phase: withinStep(from[k]), value: p[axis] }]))
-      .sort((a, b) => a.phase - b.phase);
-    const path = periodic(pins.map((p) => p.phase), pins.map((p) => p.value));
-    const taken: number[] = [];
-    for (const pin of pins) {
-      const free = to.map((_, i) => i).filter((i) => taken.every((j) => apart(to[i], to[j]) >= SAME_MOMENT));
-      if (!free.length) break;
-      const nearest = free.reduce((best, i) => (apart(to[i], pin.phase) < apart(to[best], pin.phase) ? i : best));
-      taken.push(nearest);
-      next[nearest][axis] = path(withinStep(to[nearest]));
-    }
-  }
-  return next;
+/** The hub's offset along an axis at any time, through its fixed points. */
+export function hubOffset(g: GaitParams, axis: number): (t: number) => number {
+  const fixed = hubTimes(g).flatMap((time, k) => (g.hub[k][axis] === null ? [] : [{ time, offset: g.hub[k][axis] }]));
+  const path = periodic(fixed.map((p) => p.time), fixed.map((p) => p.offset));
+  return (t) => path(withinStep(t));
 }
 
 /** One leg's three-step cycle: swing from tread 0 to tread 3, then stand there. Relative to the middle of tread 0. */
@@ -218,7 +187,12 @@ export function withPathPoints(g: GaitParams, { run, rise }: StairSpec, air: num
   const times = knotTimes(next);
   next.air = times.air.map(wheel).map((p) => [p.x / run, p.y, p.z / rise]);
   next.ground = times.ground.map(wheel).map((p) => [p.x - 3 * run, p.y]);
-  next.hub = moveHubPoints(g.hub, hubTimes(g), hubTimes(next));
+  next.hub = freeHub(air + ground);
+  for (const axis of [0, 1, 2]) {
+    if (g.hub.every((p) => p[axis] === null)) continue;
+    const offset = hubOffset(g, axis);
+    hubTimes(next).forEach((t, k) => { next.hub[k][axis] = offset(t); });
+  }
   return next;
 }
 
@@ -228,13 +202,19 @@ export interface Gait {
   /** Steps climbed from the first pose (wheels on the floor and treads 1, 2) to the last (on the landing). */
   length: number;
   feet: (t: number) => Foot[];
-  com: (t: number) => Vec3;
+  /** Where the hub's points put it at time t, before any shift to balance. */
+  hubPath: (t: number) => Vec3;
   /** Pose at time t, and how far each wheel is from its path (0 if the leg can follow it). */
   pose: (t: number) => GaitPose;
-  /** How far the hub passes from the worst of its fixed points, metres. */
-  hubError: number;
+  /** Furthest the hub is shifted to balance, metres. */
+  balanceShift: () => number;
 }
-export interface GaitPose { state: RobotState; misses: number[] }
+export interface GaitPose {
+  state: RobotState;
+  misses: number[];
+  /** Horizontal shift of the hub from its path, to balance. */
+  shift: Vec2;
+}
 
 /** Wheels closer to their path than this count as on it. */
 export const MISS_TOLERANCE = 1e-4;
@@ -265,115 +245,69 @@ export function buildGait(d: RobotDesign, stairs: StairSpec, g: GaitParams): Gai
     };
   });
 
-  /** Added to the centre of mass's path to bring the hub through its fixed points. */
-  let shift: [x: (phase: number) => number, y: (phase: number) => number, z: (phase: number) => number] = [() => 0, () => 0, () => 0];
-  const phaseOf = (t: number) => t - Math.floor(t);
-
-  const comX = (t: number) => (g.comX + t) * run + harmonics(g.swayX, t) + shift[0](phaseOf(t));
-  /** Where the line between the two standing wheels crosses the centre of mass's forward position. */
-  const onLine = (phase: number) => {
-    const [a, b] = [wheel(phase + 2), wheel(phase + 1)];
-    const [ax, bx] = [a.x - 2 * run, b.x - run];
-    return a.y + ((b.y - a.y) * (comX(phase) - ax)) / Math.max(0.02, bx - ax);
+  const offsets = [0, 1, 2].map((axis) => hubOffset(g, axis));
+  const hubPath = (t: number): Vec3 => {
+    const [x, y, z] = offsets.map((offset) => offset(t));
+    return [origin + (g.hubX + t + x) * run, g.hubY + y, g.hubZ + t * rise + z];
   };
-  // With three wheels down it is free to drift smoothly from one line to the next.
-  const e = 1e-3;
-  const drift = 1 - g.swing;
-  let ends = { leave: 0, leaveSpeed: 0, arrive: 0, arriveSpeed: 0 };
-  function setEnds() {
-    const [leave, arrive] = [onLine(g.swing), onLine(0)];
-    ends = { leave, arrive, leaveSpeed: (leave - onLine(g.swing - e)) / e, arriveSpeed: (onLine(e) - arrive) / e };
-  }
-  setEnds();
-  const com = (t: number): Vec3 => {
-    const phase = phaseOf(t);
-    const y = phase <= g.swing
-      ? onLine(phase)
-      : hermite((phase - g.swing) / drift, ends.leave, ends.leaveSpeed * drift, ends.arrive, ends.arriveSpeed * drift);
-    return [origin + comX(t), y + shift[1](phase), g.comZ + rise * t + harmonics(g.swayZ, t) + shift[2](phase)];
+
+  /**
+   * The shift while three wheels are down: smoothly from balancing on one pair to balancing on the next.
+   * Found while working out the motion.
+   */
+  let ends = { leave: [0, 0], leaveSpeed: [0, 0], arrive: [0, 0], arriveSpeed: [0, 0] };
+  const onThree = (phase: number): Vec2 => {
+    const rest = 1 - g.swing;
+    const [x, y] = [0, 1].map((i) =>
+      hermite((phase - g.swing) / rest, ends.leave[i], ends.leaveSpeed[i] * rest, ends.arrive[i], ends.arriveSpeed[i] * rest));
+    return [x, y];
   };
 
   /**
    * Solve one moment. Without `previous`, each leg takes the best pose however far away it is.
    * Legs given in `held` keep those joint angles.
    */
-  function settle(t: number, previous: RobotState | null, maxTurn: number, held?: (LegJoints | null)[]): GaitPose {
+  function settle(t: number, previous: GaitPose | null, maxTurn: number, held?: (LegJoints | null)[]): GaitPose {
     const targets = feet(t);
-    const goal = com(t);
     const yaw = g.turn + 120 * DEG * t + g.turnSin * Math.sin(2 * Math.PI * t) + g.turnCos * Math.cos(2 * Math.PI * t);
-    // The hub's offset from the centre of mass changes slowly, so start from the previous one.
-    const offset: Vec3 = previous ? sub(previous.body.p, centreOfMass(d, previous)) : [0, 0, 0];
-    let body: BodyPose = { p: add(goal, offset), yaw, pitch: 0, roll: 0 };
-    // How far the centre of mass moves when the hub does, along each axis. Planted wheels stay behind,
-    // so it is less than one; each round measures it again from the last move.
-    const gain: Vec3 = [0.77, 0.77, 0.77];
-    let last: { body: Vec3; com: Vec3 } | null = null;
-    for (let i = 0; ; i++) {
+    const path = hubPath(t);
+    const solve = (shift: Vec2): GaitPose => {
+      const body: BodyPose = { p: [path[0] + shift[0], path[1] + shift[1], path[2]], yaw, pitch: 0, roll: 0 };
       const solved = targets.map((f, leg) => {
         const joints = held?.[leg];
-        if (!joints) return reachWithin(d, body, leg, f, previous?.legs[leg] ?? null, maxTurn);
+        if (!joints) return reachWithin(d, body, leg, f, previous?.state.legs[leg] ?? null, maxTurn);
         const legs = targets.map(() => joints);
         return { joints, miss: dist(footPose(d, { body, legs }, leg).point, f.point) };
       });
-      const state = { body, legs: solved.map((s) => s.joints) };
-      const now = centreOfMass(d, state);
-      const miss = sub(goal, now);
-      if (norm(miss) < 1e-5 || i === 40) return { state, misses: solved.map((s) => s.miss) };
-      for (const axis of [0, 1, 2]) {
-        const moved = last ? body.p[axis] - last.body[axis] : 0;
-        const measured = last && Math.abs(moved) > 1e-6 ? (now[axis] - last.com[axis]) / moved : 0;
-        // Ignore nonsense from a leg switching poses, and fall back on the safe value if it goes on.
-        gain[axis] = i < 15 && measured > 0.4 && measured < 1.3 ? measured : 0.77;
-      }
-      last = { body: body.p, com: now };
-      body = { ...body, p: [0, 1, 2].map((axis) => body.p[axis] + miss[axis] / gain[axis]) as Vec3 };
+      return { state: { body, legs: solved.map((s) => s.joints) }, misses: solved.map((s) => s.miss), shift };
+    };
+    const phase = withinStep(t);
+    if (!g.balance) return solve([0, 0]);
+    if (phase > g.swing) return solve(onThree(phase));
+
+    // Two wheels down: the smallest shift that balances is straight across the line between them.
+    const [a, b] = targets.filter((_, leg) => legCycle(leg, t).phase >= 1).map((f) => f.point);
+    const length = Math.max(1e-6, Math.hypot(b[0] - a[0], b[1] - a[1]));
+    const across: Vec2 = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
+    let by = previous ? previous.shift[0] * across[0] + previous.shift[1] * across[1] : 0;
+    // Planted wheels stay behind when the hub moves, so the centre of mass moves less than it does.
+    // Each round measures by how much from the last move.
+    let last: { by: number; off: number } | null = null;
+    for (let i = 0; ; i++) {
+      const pose = solve([by * across[0], by * across[1]]);
+      const com = centreOfMass(d, pose.state);
+      const off = (com[0] - a[0]) * across[0] + (com[1] - a[1]) * across[1];
+      if (Math.abs(off) < 1e-5 || i === 40) return pose;
+      const measured = last && Math.abs(by - last.by) > 1e-6 ? (off - last.off) / (by - last.by) : 0;
+      last = { by, off };
+      // Ignore nonsense from a leg switching poses, and fall back on a safe value if it goes on.
+      by -= off / (i < 15 && measured > 0.4 && measured < 1.3 ? measured : 0.77);
     }
   }
 
-  // Move the centre of mass until the hub passes through its fixed points.
-  const when = hubTimes(g).map(withinStep);
-  const fixed = g.hub.flatMap((p, k) => p.flatMap((value, axis) => (value === null ? [] : [{ k, axis, value, by: 0 }])));
-  // Of points fixed at the same moment only the first is followed; hubError shows how badly others fit.
-  const pins = fixed
-    .filter((p, i) => !fixed.slice(0, i).some((q) => q.axis === p.axis && apart(when[p.k], when[q.k]) < SAME_MOMENT))
-    .sort((p, q) => when[p.k] - when[q.k]);
-  const applyPins = () => {
-    const along = (axis: number) => pins.filter((p) => p.axis === axis).map((p) => ({ at: when[p.k], by: p.by, pin: true }));
-    const smooth = (knots: { at: number; by: number }[]) => periodic(knots.map((k) => k.at), knots.map((k) => k.by));
-    // Sideways, two-wheel balance decides. Holding the change to zero at lift-off and landing keeps a
-    // point fixed on three wheels from upsetting it, unless a point is fixed at one of those moments.
-    const side = along(1);
-    let sideways = (_: number) => 0;
-    if (side.length) {
-      const still = [0, g.swing].filter((b) => side.every((p) => apart(p.at, b) >= SAME_MOMENT));
-      const step = [...side, ...still.map((at) => ({ at, by: 0, pin: false }))].sort((p, q) => p.at - q.at);
-      const knots = [-1, 0, 1].flatMap((n) => step.map((p) => ({ ...p, at: p.at + n })));
-      const slopes = knots.map((p, i) => {
-        const [before, after] = [knots[i - 1], knots[i + 1]];
-        return p.pin && before && after ? (after.by - before.by) / (after.at - before.at) : 0;
-      });
-      sideways = curve(knots.map((p) => p.at), knots.map((p) => p.by), slopes);
-    }
-    shift = [smooth(along(0)), sideways, smooth(along(2))];
-    setEnds();
-  };
-  const unit = [run, 1, 1];
-  const start: Vec3 = [origin, 0, 0];
   const steady: Vec3 = [run, 0, rise];
-  const errorOf = (p: (typeof fixed)[number], hub: Vec3) =>
-    start[p.axis] + p.value * unit[p.axis] + steady[p.axis] * when[p.k] - hub[p.axis];
-  /** Nudge the centre of mass towards fixing the hub's error at each point; returns the largest error. */
-  const correct = (solve: (t: number) => GaitPose) => {
-    applyPins();
-    const hubs = when.map((t, k) => (pins.some((p) => p.k === k) ? solve(t).state.body.p : null));
-    const errors = pins.map((p) => errorOf(p, hubs[p.k]!));
-    const worst = Math.max(...errors.map(Math.abs));
-    if (worst > 1e-5) pins.forEach((p, i) => { p.by += 0.7 * errors[i]; });
-    return worst;
-  };
-
   /** The same pose n steps later: each leg takes over from the next one and the body has turned a third. */
-  const later = ({ state, misses }: GaitPose, n: number): GaitPose => {
+  const later = ({ state, misses, shift }: GaitPose, n: number): GaitPose => {
     const from = (leg: number) => (((leg + n) % 3) + 3) % 3;
     const { body } = state;
     return {
@@ -382,7 +316,31 @@ export function buildGait(d: RobotDesign, stairs: StairSpec, g: GaitParams): Gai
         legs: state.legs.map((_, leg) => state.legs[from(leg)]),
       },
       misses: misses.map((_, leg) => misses[from(leg)]),
+      shift,
     };
+  };
+
+  /**
+   * Legs far from their path can end a step in a different pose than they began it, every time.
+   * Ease them into the pose the next step begins with, over the last part of the step.
+   */
+  const joinUp = (poses: GaitPose[]): GaitPose[] => {
+    const goal = later(poses[0], 1);
+    const apartAtEnd = goal.state.legs.map((to, leg) => legJoints(d).some((name) => Math.abs(to[name] - poses[TRACK].state.legs[leg][name]) > 1e-4));
+    return poses.map((pose, i) => {
+      const f = Math.max(0, 1 - (TRACK - i) / (TRACK / 4));
+      if (!f) return pose;
+      const legs = pose.state.legs.map((from, leg) => {
+        if (!apartAtEnd[leg]) return from;
+        const to = goal.state.legs[leg];
+        const joints = { ...from, steer: lerp(from.steer, nearest(to.steer, from.steer), f) };
+        for (const name of legJoints(d)) joints[name] = lerp(from[name], to[name], f);
+        return joints;
+      });
+      const state = { ...pose.state, legs };
+      const targets = feet(i / TRACK);
+      return { ...pose, state, misses: pose.misses.map((miss, leg) => (apartAtEnd[leg] ? dist(footPose(d, state, leg).point, targets[leg].point) : miss)) };
+    });
   };
 
   // Every step is the same, so work out one, repeating it until the legs end it as they began.
@@ -391,11 +349,26 @@ export function buildGait(d: RobotDesign, stairs: StairSpec, g: GaitParams): Gai
     let first = settle(0, null, Infinity);
     for (let lap = 0; ; lap++) {
       const poses = [first];
-      for (let i = 1; i <= TRACK; i++) poses.push(settle(i / TRACK, poses[i - 1].state, MAX_TURN_RATE / TRACK));
+      ends.arrive = first.shift;
+      for (let i = 1; i <= TRACK; i++) {
+        const last = poses[i - 1];
+        // Going onto three wheels: carry on from how the shift was changing.
+        if (g.balance && i / TRACK > g.swing && (i - 1) / TRACK <= g.swing) {
+          const speed = (p: GaitPose, q: GaitPose, time: number) => [0, 1].map((k) => (q.shift[k] - p.shift[k]) / time);
+          const leaving = settle(g.swing, last, MAX_TURN_RATE / TRACK);
+          ends.leave = leaving.shift;
+          ends.leaveSpeed = speed(poses[i - 2], leaving, g.swing - (i - 2) / TRACK);
+          ends.arriveSpeed = speed(poses[0], poses[1], 1 / TRACK);
+        }
+        poses.push(settle(i / TRACK, last, MAX_TURN_RATE / TRACK));
+      }
       const next = later(poses[TRACK], -1);
-      const change = Math.max(...next.state.legs.flatMap((j, leg) =>
-        legJoints(d).map((name) => Math.abs(j[name] - first.state.legs[leg][name]))));
-      if (change < 1e-4 || lap === 9) return poses;
+      const change = Math.max(
+        ...next.state.legs.flatMap((j, leg) => legJoints(d).map((name) => Math.abs(j[name] - first.state.legs[leg][name]))),
+        ...next.shift.map((v, k) => Math.abs(v - first.shift[k])),
+      );
+      if (change < 1e-4) return poses;
+      if (lap === 9) return joinUp(poses);
       first = next;
     }
   };
@@ -417,37 +390,9 @@ export function buildGait(d: RobotDesign, stairs: StairSpec, g: GaitParams): Gai
       for (const name of legJoints(d)) between[name] = lerp(from[name], to[name], f);
       return between;
     });
-    return later(settle(phase, a.state, MAX_TURN_RATE * since, held), step);
+    return later(settle(phase, a, MAX_TURN_RATE * since, held), step);
   };
 
-  let hubError = 0;
-  if (pins.length) {
-    let best = { error: Infinity, by: pins.map(() => 0) };
-    /** Try the current nudges in the whole motion, remember them if they are the best yet, and improve them. */
-    const attempt = () => {
-      const by = pins.map((p) => p.by);
-      track = null;
-      const error = correct(pose);
-      if (error < best.error) best = { error, by };
-      return error;
-    };
-    // The motion may already pass through the points. If not, get close by solving each on its own,
-    // which is quick, then finish with the whole motion, where a leg that can't keep up hangs differently.
-    if (attempt() > 1e-4) {
-      for (let pass = 0; pass < 25 && correct((t) => settle(t, null, Infinity)) > 1e-5; pass++);
-      let before = Infinity;
-      for (let pass = 0; pass < 8; pass++) {
-        const error = attempt();
-        // No longer improving: a leg switches between two poses here, and neither puts the hub on the point.
-        if (error < 1e-4 || error > 0.8 * before) break;
-        before = error;
-      }
-    }
-    pins.forEach((p, i) => { p.by = best.by[i]; });
-    applyPins();
-    track = null;
-    hubError = Math.max(best.error, ...fixed.filter((p) => !pins.includes(p)).map((p) => Math.abs(errorOf(p, pose(when[p.k]).state.body.p))));
-  }
-
-  return { length: stairs.risers - 2, feet, com, pose, hubError };
+  const balanceShift = () => Math.max(...(track ??= solveTrack()).map((p) => Math.hypot(...p.shift)));
+  return { length: stairs.risers - 2, feet, hubPath, pose, balanceShift };
 }

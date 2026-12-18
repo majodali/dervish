@@ -2,7 +2,7 @@
 import { legName, type RobotDesign } from './design';
 import { MISS_TOLERANCE, type Foot, type Gait } from './gait';
 import { legPoints, limitedJoints, showJoint, type LegJoints, type LimitName, type RobotState } from './kinematics';
-import { lerp3, rotWithY, sub, wrap, type Vec3 } from './math';
+import { lerp3, rotWithY, wrap, type Vec3 } from './math';
 import { robotParts, type Solid } from './parts';
 import { contact, validate, type Clearance, type Violation, type World } from './validate';
 
@@ -123,8 +123,6 @@ export function analyseClimb(d: RobotDesign, world: World, gait: Gait, samplesPe
   const result: ClimbAnalysis = {
     samples: [], closest: null, joints, legsAbove: 0, clearAbove: Infinity, left: -Infinity, right: Infinity, sway: [0, 0, 0], hubSway: [0, 0, 0], wheelTravel: 0,
   };
-  const start = gait.com(0);
-  const end = gait.com(gait.length);
   const comPath: Vec3[] = [];
   const hubPath: Vec3[] = [];
   const travel = [0, 0, 0];
@@ -166,13 +164,15 @@ export function analyseClimb(d: RobotDesign, world: World, gait: Gait, samplesPe
     const { height, radius } = aboveHub(d, state);
     result.legsAbove = Math.max(result.legsAbove, height);
     result.clearAbove = Math.min(result.clearAbove, radius);
-    const steady = lerp3(start, end, t / gait.length);
-    comPath.push(sub(gait.com(t), steady));
-    hubPath.push(sub(state.body.p, steady));
+    comPath.push(report.balance.com);
+    hubPath.push(state.body.p);
     previous = state;
   }
-  const spread = (path: Vec3[], axis: number) =>
-    Math.max(...path.map((p) => p[axis])) - Math.min(...path.map((p) => p[axis]));
+  // The motion repeats every step, so the first and last poses give the steady travel.
+  const spread = (path: Vec3[], axis: number) => {
+    const off = path.map((p, i) => p[axis] - ((path[n][axis] - path[0][axis]) * i) / n);
+    return Math.max(...off) - Math.min(...off);
+  };
   result.sway = [spread(comPath, 0), spread(comPath, 1), spread(comPath, 2)];
   result.hubSway = [spread(hubPath, 0), spread(hubPath, 1), spread(hubPath, 2)];
   result.wheelTravel = Math.max(...travel) / gait.length;
