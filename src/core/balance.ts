@@ -1,8 +1,7 @@
 // Static balance: is the centre of mass over the wheels? Geometry only, no dynamics.
 import type { RobotDesign } from './design';
-import { footPose, solvePose, type BodyPose, type RobotState } from './kinematics';
+import { footPose, legPoints, solvePose, type BodyPose, type RobotState } from './kinematics';
 import { add, scale, sub, type Vec3 } from './math';
-import { robotParts, type Part } from './parts';
 
 export interface Balance {
   com: Vec3;
@@ -14,16 +13,18 @@ export interface Balance {
 /** Two wheels count as balanced when the centre of mass is this close to the line between them. */
 const BALANCE_TOLERANCE = 0.005;
 
-export function centreOfMass(d: RobotDesign, parts: Part[]): Vec3 {
-  let total = 0;
-  let sum: Vec3 = [0, 0, 0];
-  for (const p of parts) {
-    if (p.link === 'fork') continue; // included in the wheel's mass
-    const m = d.mass[p.link];
-    total += m;
-    sum = add(sum, scale(p.frame.p, m));
+/** Links are treated as uniform rods; the fork counts as part of the wheel. */
+export function centreOfMass(d: RobotDesign, s: RobotState): Vec3 {
+  const { hub, thigh, forearm, shin, wheel } = d.mass;
+  let sum = scale(s.body.p, hub);
+  for (let leg = 0; leg < d.legs; leg++) {
+    const p = legPoints(d, s, leg);
+    sum = add(sum, scale(p.hip, thigh / 2));
+    sum = add(sum, scale(p.knee, (thigh + forearm) / 2));
+    sum = add(sum, scale(p.ankle, (forearm + shin) / 2));
+    sum = add(sum, scale(p.axle, shin / 2 + wheel));
   }
-  return scale(sum, 1 / total);
+  return scale(sum, 1 / (hub + d.legs * (thigh + forearm + shin + wheel)));
 }
 
 /** Closest point to p on segment ab, seen from above. */
@@ -74,7 +75,7 @@ export function balancedBody(d: RobotDesign, s: RobotState, planted: number[]): 
   const contacts = planted.map((i) => feet[i].point);
   let current = s;
   for (let i = 0; i < 30; i++) {
-    const com = centreOfMass(d, robotParts(d, current));
+    const com = centreOfMass(d, current);
     const target = contacts.length === 2
       ? onSegment(com, contacts[0], contacts[1])
       : scale(contacts.reduce(add), 1 / contacts.length);

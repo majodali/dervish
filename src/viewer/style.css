@@ -5,6 +5,8 @@ body { font: 13px/1.45 system-ui, sans-serif; color: #1c2530; }
   position: fixed; top: 12px; left: 12px; width: 280px; padding: 12px 14px;
   background: rgb(255 255 255 / 0.93); border-radius: 8px; box-shadow: 0 1px 6px rgb(0 0 0 / 0.18);
 }
+#status .solution { margin: 0 0 4px; font-weight: 600; }
+#status .note { margin: 0 0 6px; color: #35506e; }
 #status h1 { margin: 0 0 6px; font-size: 15px; }
 #status h1.ok { color: #14713d; }
 #status h1.bad { color: #b3261e; }
@@ -17,5 +19,21 @@ body { font: 13px/1.45 system-ui, sans-serif; color: #1c2530; }
   position: fixed; bottom: 12px; left: 12px; padding: 6px 10px; border-radius: 6px;
   background: rgb(255 255 255 / 0.85); color: #44505d; font-size: 12px;
 }
+#timeline {
+  position: fixed; bottom: 50px; left: 12px; right: 344px; max-width: 900px; padding: 8px 12px;
+  display: flex; align-items: center; gap: 8px;
+  background: rgb(255 255 255 / 0.93); border-radius: 8px; box-shadow: 0 1px 6px rgb(0 0 0 / 0.18);
+}
+#timeline button {
+  width: 72px; padding: 5px 0; font: inherit; font-weight: 600; cursor: pointer;
+  color: #fff; background: #35506e; border: 0; border-radius: 5px;
+}
+#timeline button:hover { background: #28405b; }
+#timeline .track { flex: 1; }
+#timeline input { display: block; width: 100%; margin: 0 0 4px; }
+/* Inset by half the slider's thumb so the strip lines up with it. */
+#timeline canvas { display: block; width: calc(100% - 16px); height: 7px; margin: 0 8px; image-rendering: pixelated; border-radius: 2px; }
+#timeline output { width: 110px; text-align: right; font-variant-numeric: tabular-nums; color: #44505d; }
+#status h2 { margin: 10px 0 4px; font-size: 13px; }
 kbd { font: inherit; font-weight: 600; padding: 0 4px; border: 1px solid #b7c0ca; border-radius: 3px; background: #fff; }
 .lil-gui.root { max-height: 100vh; }

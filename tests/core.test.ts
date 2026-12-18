@@ -1,19 +1,18 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 import { balance, balancedBody } from '../src/core/balance';
-import { defaultDesign } from '../src/core/design';
 import { footPose, legPoints, solvePose, type RobotState } from '../src/core/kinematics';
 import { DEG, IDENTITY, dist, rotFromYpr, rotWithY, rotate, toQuat, wrap, type Rot, type Vec3 } from '../src/core/math';
 import { applyMove } from '../src/core/motion';
 import { capsuleBetween, type Solid } from '../src/core/parts';
-import { PRESETS, makePreset } from '../src/core/presets';
 import { defaultStairs, heightAt, treadCentre } from '../src/core/stairs';
 import { contact, initCollision, makeWorld, validate } from '../src/core/validate';
+import { POSES, benchDesign, makePose } from './poses';
 
-const design = defaultDesign();
+const design = benchDesign();
 const world = makeWorld(defaultStairs());
 const { rise, run, nosing } = world.stairs;
-const preset = (name: (typeof PRESETS)[number]): RobotState => {
-  const s = makePreset(design, world.stairs, name);
+const preset = (name: (typeof POSES)[number]): RobotState => {
+  const s = makePose(design, world.stairs, name);
   if (!s) throw new Error(`${name} is unreachable`);
   return s;
 };
@@ -107,7 +106,7 @@ describe('stairs', () => {
 });
 
 describe('presets', () => {
-  test.each(PRESETS)('%s is possible and supported', (name) => {
+  test.each(POSES)('%s is possible and supported', (name) => {
     const s = preset(name);
     const r = validate(design, world, s);
     expect(problems(s)).toEqual([]);

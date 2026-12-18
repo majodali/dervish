@@ -22,6 +22,44 @@ npm run build
 - **Balance body over wheels** slides the hub until the centre of mass (purple) is over the planted wheels.
 - **Robot dimensions** and **Stairs** can be changed live. Changing the stairs reloads the current starting pose.
 
+## Climbing
+
+The bar at the bottom plays the climb up or down. The strip under it is green where the pose is possible, amber
+under 10 mm of clearance, and red where it is impossible. The panel on the left sums up the whole climb.
+
+All three wheels follow the same path, one step apart. To edit it, open *Climbing motion*, choose a leg, and drag the
+points: three in the air, six on the tread. The path is red where the climb is impossible. Everything else is worked
+out from the path: steering, joint angles, and the sideways sway needed to keep the centre of mass over the
+line between the two standing wheels. `Ctrl+Z` undoes.
+
+Joints never pass their limits or jump. A leg that can't follow its path gets as close as it can and turns red, and the
+panel says which joint is at its limit. *Joint limits*, below *Climbing motion*, are editable and part of the solution.
+
+Choose *Hub* to edit the hub's path, which has four points that repeat every step: two while on two wheels, two while on
+three. Each direction (forward, left, height) is either free, so it follows from the rest, or fixed. Dragging a point
+fixes only the directions it moves in. Points with anything fixed are red; free ones are grey. With two wheels down the
+sideways position is set by balance, so fixing it there (points 1 and 2) usually makes the robot tip.
+
+The search starts from a rough sketch, or from a solution, and looks for more margin. It then checks the whole climb
+finely and prints VALID or NOT VALID:
+
+```
+npm run tune -- --from="solutions/saved/My climb.json" --out="solutions/saved/My climb tuned.json"
+```
+
+Options to include leg lengths, reduce sway, or prefer short legs are listed in `tools/tune-climb.ts`.
+
+## Solutions
+
+A solution holds everything: robot, joint limits, masses, stairs, and the paths of the wheels and hub.
+
+- **Base** solutions (`solutions/base`) are read-only starting points. Edit one, then *Save as new solution*.
+- **Saved** solutions (`solutions/saved`) are your own named files. They are complete copies, so changes to a base
+  don't affect them, and they can be committed to git.
+- Unsaved edits survive reloading and switching solutions, separately in each browser tab, but not closing the tab.
+- Saving is refused if the file has changed since you opened it. Deleting moves the file to `solutions/trash`.
+- Poses made by dragging a wheel or the hub by hand are not part of a solution.
+
 ## Leg layout (first candidate)
 
 | Joint | Motor | Purpose |
@@ -41,7 +79,10 @@ npm run build
   - `validate.ts`, `balance.ts` the checks
   - `motion.ts` moves in small steps and stops at the first impossible pose
   - `presets.ts` starting poses
-- `src/viewer`: Three.js scene and control panel.
+  - `gait.ts` the climb, worked out from the wheel path
+  - `climb.ts` checks and sums up a whole climb
+- `src/viewer`: Three.js scene, control panel and timeline.
+- `tools`: the search.
 
 ## Limits of the checks
 
@@ -49,4 +90,5 @@ npm run build
 - The centre of mass uses rough masses, editable in the panel.
 - Motors, the levelling linkage and cables have no volume yet.
 - Directly connected links are not checked against each other; joint limits cover that.
-- Sideways wheel slip is not checked yet.
+- Planted wheels steer along their path, so they never slip sideways; turning on the spot is allowed.
+- Balance is static: speeds and accelerations are ignored.

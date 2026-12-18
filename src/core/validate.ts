@@ -13,7 +13,7 @@ export interface World { stairs: StairSpec; obstacles: Obstacle[] }
 export const makeWorld = (stairs: StairSpec): World => ({ stairs, obstacles: buildStairs(stairs) });
 
 export interface Violation {
-  kind: 'collision' | 'limit';
+  kind: 'collision' | 'limit' | 'reach';
   message: string;
   /** How far the solids overlap (collisions only). */
   depth?: number;
@@ -168,5 +168,5 @@ export function validate(d: RobotDesign, world: World, s: RobotState, search = S
   });
 
   const contacts = feet.filter((_, leg) => wheels[leg].planted);
-  return { violations, wheels, closest, balance: balance(centreOfMass(d, parts), contacts) };
+  return { violations, wheels, closest, balance: balance(centreOfMass(d, s), contacts) };
 }
