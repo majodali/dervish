@@ -1,0 +1,56 @@
+import { DEG } from './math';
+
+export type Range = [min: number, max: number];
+
+/**
+ * Leg layout, from the hub outwards:
+ *   yaw   - swings the whole leg about a vertical axis at the hub rim (angle between legs)
+ *   hip   - raises/lowers the thigh
+ *   knee  - folds the forearm; with the hip it sets wheel height and distance from the hub
+ *   ankle - NOT a motor: a levelling linkage keeps the shin parallel to the hub's axis
+ *   steer - turns the wheel about the shin, unlimited rotation
+ * Wheel drive is a fifth motor, but has no effect on geometry.
+ */
+export interface RobotDesign {
+  legs: number;
+  hubRadius: number;
+  hubHeight: number;
+  /** Distance from the robot's centre to each leg's yaw axis. */
+  hipRadius: number;
+  thigh: number;
+  forearm: number;
+  /** Ankle joint to wheel axle. */
+  shin: number;
+  linkRadius: number;
+  shinRadius: number;
+  wheelRadius: number;
+  wheelWidth: number;
+  limits: { yaw: Range; hip: Range; knee: Range; ankle: Range };
+  /** Rough masses (kg), used only to estimate the centre of mass. */
+  mass: { hub: number; thigh: number; forearm: number; shin: number; wheel: number };
+}
+
+export const defaultDesign = (): RobotDesign => ({
+  legs: 3,
+  hubRadius: 0.12,
+  hubHeight: 0.1,
+  hipRadius: 0.12,
+  thigh: 0.3,
+  forearm: 0.3,
+  shin: 0.3,
+  linkRadius: 0.018,
+  shinRadius: 0.014,
+  wheelRadius: 0.06,
+  wheelWidth: 0.03,
+  limits: {
+    yaw: [-80 * DEG, 80 * DEG],
+    hip: [-75 * DEG, 120 * DEG],
+    knee: [-160 * DEG, 0],
+    ankle: [-30 * DEG, 150 * DEG],
+  },
+  mass: { hub: 6, thigh: 1, forearm: 0.6, shin: 0.5, wheel: 0.8 },
+});
+
+export const legName = (i: number) => String.fromCharCode(65 + i);
+/** Motors per leg: yaw, hip, knee, steer, drive. */
+export const motorCount = (d: RobotDesign) => d.legs * 5;

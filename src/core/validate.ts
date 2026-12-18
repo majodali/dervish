@@ -1,0 +1,172 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import { balance, centreOfMass, type Balance } from './balance';
+import { legName, type Range, type RobotDesign } from './design';
+import { ankleAngle, footPose, type RobotState } from './kinematics';
+import { DEG, dist, toQuat, type Vec3 } from './math';
+import { mayCollide, robotParts, type Part, type Shape, type Solid } from './parts';
+import { buildStairs, heightAt, type Obstacle, type StairSpec } from './stairs';
+
+/** Rapier is used purely as a distance calculator; nothing is simulated. */
+export const initCollision = () => RAPIER.init();
+
+export interface World { stairs: StairSpec; obstacles: Obstacle[] }
+export const makeWorld = (stairs: StairSpec): World => ({ stairs, obstacles: buildStairs(stairs) });
+
+export interface Violation {
+  kind: 'collision' | 'limit';
+  message: string;
+  /** How far the solids overlap (collisions only). */
+  depth?: number;
+  /** Names of the robot parts involved. */
+  parts: string[];
+}
+
+export interface Clearance { a: string; b: string; distance: number; from: Vec3; to: Vec3 }
+
+export interface WheelContact {
+  planted: boolean;
+  /** Height of the wheel's lowest point above the surface directly below it. */
+  gap: number;
+}
+
+export interface Report {
+  violations: Violation[];
+  wheels: WheelContact[];
+  /** Smallest gap, ignoring wheels resting on a surface; null if nothing is within the search distance. */
+  closest: Clearance | null;
+  balance: Balance;
+}
+
+/** Wheels may sink this far before it counts as a collision (absorbs numerical noise). */
+const SINK_TOLERANCE = 0.0005;
+const PLANTED_TOLERANCE = 0.001;
+/** Clearances larger than this are not measured. */
+export const SEARCH = 0.06;
+
+// ---- Distance queries ----
+
+const shapeCache = new Map<string, RAPIER.Shape>();
+
+function rapierShape(s: Shape): RAPIER.Shape {
+  const key = Object.values(s).join();
+  let shape = shapeCache.get(key);
+  if (!shape) {
+    if (shapeCache.size > 5000) shapeCache.clear(); // design sliders create many one-off shapes
+    const thin = 1e-4; // a rounded cylinder needs some thickness
+    shape = s.type === 'box' ? new RAPIER.Cuboid(...s.half)
+      : s.type === 'cylinder' ? new RAPIER.Cylinder(s.half, s.radius)
+      : s.type === 'capsule' ? new RAPIER.Capsule(s.half, s.radius)
+      : new RAPIER.RoundCylinder(thin, s.radius - s.width / 2, s.width / 2 - thin);
+    shapeCache.set(key, shape);
+  }
+  return shape;
+}
+
+const boundingRadius = (s: Shape) =>
+  s.type === 'box' ? Math.hypot(...s.half)
+    : s.type === 'cylinder' ? Math.hypot(s.half, s.radius)
+    : s.type === 'capsule' ? s.half + s.radius
+    : s.radius;
+
+const xyz = (v: Vec3) => ({ x: v[0], y: v[1], z: v[2] });
+
+/** Cheap lower bound on the distance between two solids. */
+function lowerBound(a: Solid, b: Solid): number {
+  if (b.shape.type !== 'box') return dist(a.frame.p, b.frame.p) - boundingRadius(a.shape) - boundingRadius(b.shape);
+  const half = b.shape.half; // every box in this project is axis-aligned
+  const outside = a.frame.p.map((v, i) => Math.max(0, Math.abs(v - b.frame.p[i]) - half[i]));
+  return Math.hypot(...outside) - boundingRadius(a.shape);
+}
+
+export interface Contact {
+  distance: number;
+  from: Vec3;
+  to: Vec3;
+  /** Outward normal of b. */
+  normal: Vec3;
+}
+
+/** Signed distance between two solids, or null if they are further apart than `within`. */
+export function contact(a: Solid, b: Solid, within: number): Contact | null {
+  if (lowerBound(a, b) > within) return null;
+  const c = rapierShape(a.shape).contactShape(
+    xyz(a.frame.p), toQuat(a.frame.r), rapierShape(b.shape), xyz(b.frame.p), toQuat(b.frame.r), within,
+  );
+  return c && {
+    distance: c.distance,
+    from: [c.point1.x, c.point1.y, c.point1.z],
+    to: [c.point2.x, c.point2.y, c.point2.z],
+    normal: [c.normal2.x, c.normal2.y, c.normal2.z],
+  };
+}
+
+// ---- Checks ----
+
+function limitViolations(d: RobotDesign, s: RobotState): Violation[] {
+  const out: Violation[] = [];
+  s.legs.forEach((j, leg) => {
+    const check = (joint: string, value: number, [min, max]: Range, part: string) => {
+      if (value >= min - 1e-9 && value <= max + 1e-9) return;
+      const limit = value < min ? min : max;
+      out.push({
+        kind: 'limit',
+        message: `Leg ${legName(leg)} ${joint} at ${(value / DEG).toFixed(0)}° (limit ${(limit / DEG).toFixed(0)}°)`,
+        parts: [`leg ${legName(leg)} ${part}`],
+      });
+    };
+    check('yaw', j.yaw, d.limits.yaw, 'thigh');
+    check('hip', j.hip, d.limits.hip, 'thigh');
+    check('knee', j.knee, d.limits.knee, 'forearm');
+    check('ankle', ankleAngle(j), d.limits.ankle, 'shin');
+  });
+  return out;
+}
+
+/**
+ * Full check of one pose. `search` is how far to look for near misses; moves use a small value
+ * because they only need to know whether the pose is possible.
+ */
+export function validate(d: RobotDesign, world: World, s: RobotState, search = SEARCH): Report {
+  const parts = robotParts(d, s);
+  const violations = limitViolations(d, s);
+  const feet = s.legs.map((_, leg) => footPose(d, s, leg).point);
+  const wheels: WheelContact[] = feet.map((p) => ({ planted: false, gap: p[2] - heightAt(world.stairs, p[0], p[1]) }));
+  let closest: Clearance | null = null;
+
+  const record = (a: Part, b: { name: string }, c: Contact, involved: Part[]) => {
+    if (c.distance < 0) {
+      violations.push({
+        kind: 'collision',
+        message: `${a.name} hits ${b.name}`,
+        depth: -c.distance,
+        parts: involved.map((p) => p.name),
+      });
+    }
+    if (!closest || c.distance < closest.distance) {
+      closest = { a: a.name, b: b.name, distance: c.distance, from: c.from, to: c.to };
+    }
+  };
+
+  parts.forEach((a, i) => {
+    for (const b of parts.slice(i + 1)) {
+      const c = mayCollide(a, b) && contact(a, b, search);
+      if (c) record(a, b, c, [a, b]);
+    }
+    for (const o of world.obstacles) {
+      const c = contact(a, o, search);
+      if (!c) continue;
+      const restingOn = a.link === 'wheel' && (o.kind === 'tread' || o.kind === 'floor') && c.normal[2] > 0.99;
+      if (!restingOn) {
+        record(a, o, c, [a]);
+        continue;
+      }
+      if (Math.abs(c.distance) <= PLANTED_TOLERANCE) wheels[a.leg].planted = true;
+      if (c.distance < -SINK_TOLERANCE) {
+        violations.push({ kind: 'collision', message: `${a.name} hits ${o.name}`, depth: -c.distance, parts: [a.name] });
+      }
+    }
+  });
+
+  const contacts = feet.filter((_, leg) => wheels[leg].planted);
+  return { violations, wheels, closest, balance: balance(centreOfMass(d, parts), contacts) };
+}

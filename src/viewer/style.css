@@ -1,0 +1,21 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe4ea; }
+body { font: 13px/1.45 system-ui, sans-serif; color: #1c2530; }
+#view { position: fixed; inset: 0; }
+#status {
+  position: fixed; top: 12px; left: 12px; width: 280px; padding: 12px 14px;
+  background: rgb(255 255 255 / 0.93); border-radius: 8px; box-shadow: 0 1px 6px rgb(0 0 0 / 0.18);
+}
+#status h1 { margin: 0 0 6px; font-size: 15px; }
+#status h1.ok { color: #14713d; }
+#status h1.bad { color: #b3261e; }
+#status ul { margin: 0 0 8px; padding-left: 18px; color: #b3261e; }
+#status table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#status th { text-align: left; font-weight: 500; color: #556270; padding: 2px 8px 2px 0; vertical-align: top; white-space: nowrap; }
+#status td { padding: 2px 0; }
+#status .blocked { margin: 8px 0 0; padding: 6px 8px; border-radius: 5px; background: #fff0d4; color: #6f4a00; }
+#help {
+  position: fixed; bottom: 12px; left: 12px; padding: 6px 10px; border-radius: 6px;
+  background: rgb(255 255 255 / 0.85); color: #44505d; font-size: 12px;
+}
+kbd { font: inherit; font-weight: 600; padding: 0 4px; border: 1px solid #b7c0ca; border-radius: 3px; background: #fff; }
+.lil-gui.root { max-height: 100vh; }
