@@ -6,6 +6,7 @@
  *     --from=file.json  start from a solution in solutions/base or solutions/saved
  *     --out=file.json   save the result as a new solution
  *     --sway=1          prefer less sway of the centre of mass (cost per metre, peak to peak)
+ *     --hub-sway=1      prefer less sway of the hub (cost per metre, peak to peak)
  *     --compact=1       prefer shorter legs (cost per metre of thigh + forearm + shin, or the shin's travel if it slides)
  *     --above=1         prefer legs that stay low (cost per metre above the top of the hub)
  *     --leg=sliding     change the type of leg; --tubes=3 sets how many tubes a sliding shin has
@@ -30,6 +31,7 @@ import { minimise, mulberry32 } from './cmaes';
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 const number = (name: string, fallback: number) => Number(arg(name) ?? fallback);
 const swayWeight = number('sway', 0);
+const hubSwayWeight = number('hub-sway', 0);
 const compact = number('compact', 0);
 const above = number('above', 0);
 const seed = number('seed', 1);
@@ -100,8 +102,8 @@ vary(g, 'turnSin', -0.8, 0.8);
 vary(g, 'turnCos', -0.8, 0.8);
 if (process.argv.includes('--dims')) {
   vary(d, 'hipRadius', 0.04, 0.16);
-  vary(d, 'thigh', 0.15, 0.6);
-  vary(d, 'forearm', 0.2, 0.7);
+  vary(d, 'thigh', sliding ? 0.08 : 0.15, 0.6);
+  vary(d, 'forearm', sliding ? 0.1 : 0.2, 0.7);
   if (!sliding) vary(d, 'shin', 0.15, 0.5);
 }
 
@@ -181,10 +183,13 @@ function cost(x: number[], report?: (line: string) => void): number {
     if (support === 'tipping') note('balance', 1 + offset / 0.01);
     return com;
   });
-  const sway = [0, 1, 2].map((axis) => {
-    const off = path.map((p, i) => p[axis] - [stairs.run, 0, stairs.rise][axis] * (i / SAMPLES));
+  /** Departure from steady straight-line travel, peak to peak: forward, sideways, up. */
+  const swayOf = (points: Vec3[]) => [0, 1, 2].map((axis) => {
+    const off = points.map((p, i) => p[axis] - [stairs.run, 0, stairs.rise][axis] * (i / SAMPLES));
     return Math.max(...off) - Math.min(...off);
   });
+  const sway = swayOf(path);
+  const hubSway = swayOf(states.map((state) => state.body.p));
   // Collision-type costs level off below 30 each. Together they stay under the 100 charged for not
   // being checked at all, so a pose the legs can reach always scores better than one they can't.
   const total = () => Object.entries(worst).reduce((sum, [key, v]) => {
@@ -193,7 +198,7 @@ function cost(x: number[], report?: (line: string) => void): number {
   }, 0);
   const speed = legJoints(d).reduce((sum, name) => sum + (name === 'slide' ? peak.slide / SLIDE_PER_RADIAN : peak[name]), 0) / (3 * 360 * DEG);
   const vertical = sliding ? d.limits.slide[1] - d.limits.slide[0] : d.shin;
-  const preference = 0.02 * speed ** 2 + swayWeight * Math.hypot(...sway)
+  const preference = 0.02 * speed ** 2 + swayWeight * Math.hypot(...sway) + hubSwayWeight * Math.hypot(...hubSway)
     + compact * (d.thigh + d.forearm + vertical) + above * height + 10 * outside;
 
   // Leave the slow collision checks until the legs roughly reach.
@@ -218,7 +223,7 @@ function cost(x: number[], report?: (line: string) => void): number {
     const round = (o: object) => JSON.stringify(o, (_, v) => (typeof v === 'number' ? +v.toFixed(2) : v));
     report(`lack (0 = full margin, >1 = impossible): ${round(worst)}`);
     report(`peak joint speeds, deg/step: ${Object.entries(peak).map(([k, v]) => (k === 'slide' ? `slide ${(v * 1000).toFixed(0)} mm` : `${k} ${(v / DEG).toFixed(0)}`)).join(', ')}`);
-    report(`sway, mm (forward / side / up): ${sway.map((v) => Math.round(v * 1000)).join(' / ')}`);
+    report(`sway, mm (forward / side / up): mass ${sway.map((v) => Math.round(v * 1000)).join(' / ')}, hub ${hubSway.map((v) => Math.round(v * 1000)).join(' / ')}`);
     report(`legs, mm: hip radius ${Math.round(d.hipRadius * 1000)}, ${[d.thigh, d.forearm, vertical].map((v) => Math.round(v * 1000)).join(' + ')}${sliding ? ` travel (${d.limits.slide.map((v) => Math.round(v * 1000)).join(' to ')})` : ''}; up to ${Math.round(height * 1000)} above the hub, two-wheel share ${g.swing.toFixed(2)}`);
     if (Object.keys(hits).length) report(`overlaps, mm: ${JSON.stringify(hits)}`);
   }

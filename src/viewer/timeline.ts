@@ -48,8 +48,8 @@ export class Timeline {
     });
   }
 
-  setTime(t: number) {
+  setTime(t: number, endless = false) {
     this.slider.value = String(t);
-    this.label.textContent = `Step ${t.toFixed(2)} of ${this.slider.max}`;
+    this.label.textContent = endless ? `Step ${t.toFixed(2)}, endless` : `Step ${t.toFixed(2)} of ${this.slider.max}`;
   }
 }

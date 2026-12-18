@@ -4,7 +4,7 @@ import { footPose, legPoints, solvePose, type RobotState } from '../src/core/kin
 import { DEG, IDENTITY, dist, rotFromYpr, rotWithY, rotate, toQuat, wrap, type Rot, type Vec3 } from '../src/core/math';
 import { applyMove } from '../src/core/motion';
 import { capsuleBetween, type Solid } from '../src/core/parts';
-import { defaultStairs, heightAt, treadCentre } from '../src/core/stairs';
+import { buildStairs, defaultStairs, endlessStairs, heightAt, treadCentre } from '../src/core/stairs';
 import { contact, initCollision, lowerBound, makeWorld, validate } from '../src/core/validate';
 import { POSES, benchDesign, makePose } from './poses';
 
@@ -239,5 +239,25 @@ describe('balance', () => {
       type: 'body', hold: true, body: { ...s.body, p: [s.body.p[0] + 0.03, s.body.p[1] - 0.03, s.body.p[2]] },
     }).state;
     expect(dist(balancedBody(design, shifted, [0, 1, 2])!.p, s.body.p)).toBeLessThan(1e-3);
+  });
+});
+
+describe('endless stairs', () => {
+  test('look the same from any step, and include the real ones', () => {
+    const spec = { ...defaultStairs(), railLeft: false };
+    const corners = (list: ReturnType<typeof buildStairs>) => list.filter((o) => o.kind === 'tread' && o.shape.type === 'box').map((o) => {
+      const { half } = o.shape as { half: Vec3 };
+      return [o.frame.p[0] - half[0], o.frame.p[2] + half[2]]; // front edge of the top
+    });
+    const endless = corners(endlessStairs(spec, 10));
+    expect(endless).toHaveLength(spec.risers + 20);
+    endless.slice(1).forEach(([x, z], i) => {
+      expect(x - endless[i][0]).toBeCloseTo(spec.run, 9);
+      expect(z - endless[i][1]).toBeCloseTo(spec.rise, 9);
+    });
+    corners(buildStairs(spec)).forEach(([x, z], i) => {
+      expect(endless[i + 10][0]).toBeCloseTo(x, 9);
+      expect(endless[i + 10][1]).toBeCloseTo(z, 9);
+    });
   });
 });

@@ -51,6 +51,7 @@ export class SceneView {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(40, 1, 0.05, 50);
   private readonly orbit: OrbitControls;
+  private readonly sun = new THREE.DirectionalLight('#ffffff', 2.4);
   private readonly stairs = new THREE.Group();
   private readonly paths = new THREE.Group();
   private readonly points = new THREE.Group();
@@ -73,9 +74,8 @@ export class SceneView {
     this.gizmo.addEventListener('dragging-changed', (e) => { this.orbit.enabled = !e.value; });
     this.scene.add(this.handle, this.gizmo.getHelper(), this.stairs, this.paths, this.points);
 
-    const sun = new THREE.DirectionalLight('#ffffff', 2.4);
-    sun.position.set(-1.5, -3, 5);
-    sun.target.position.set(0.6, 0, 0.6);
+    const sun = this.sun;
+    this.lightAt([0, 0, 0]);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     Object.assign(sun.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3 });
@@ -175,6 +175,12 @@ export class SceneView {
     this.orbit.target.add(by);
     this.camera.position.add(by);
     this.orbit.update();
+  }
+
+  /** Move the light, and the area that gets shadows, by this much from where it is for the normal stairs. */
+  lightAt([x, y, z]: Vec3) {
+    this.sun.position.set(x - 1.5, y - 3, z + 5);
+    this.sun.target.position.set(x + 0.6, y, z + 0.6);
   }
 
   /** Curves traced through space by each wheel and the centre of mass. */

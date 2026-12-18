@@ -27,6 +27,8 @@ npm run build
 The bar at the bottom plays the climb up or down. The strip under it is green where the pose is possible, amber
 under 10 mm of clearance, and red where it is impossible. The panel on the left sums up the whole climb.
 
+*Display > Escalator* climbs endlessly: the stairs move past while the robot stays in place on the screen.
+
 All three wheels follow the same path, one step apart. To edit it, open *Climbing motion*, choose a leg, and drag the
 points: to begin with, three in the air and six on the tread. *Points in the air* and *Points on the tread* change how many
 there are, for closer control between steps. The path keeps roughly the same shape, most closely if the count doubles. The path is red where the wheel

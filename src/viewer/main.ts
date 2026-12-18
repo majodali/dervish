@@ -5,11 +5,11 @@ import { legName, motorCount, type LegType, type Range } from '../core/design';
 import { analyseClimb, climbProblems, type ClimbAnalysis } from '../core/climb';
 import { buildGait, freeHub, hubTimes, knotTimes, withPathPoints, type Gait } from '../core/gait';
 import { footPose, showJoint, solvePose, type BodyPose, type JointName, type LimitName, type RobotState } from '../core/kinematics';
-import { DEG, nearest, sub, wrap, type Vec3 } from '../core/math';
+import { DEG, add, nearest, sub, wrap, type Vec3 } from '../core/math';
 import { applyMove, type Move } from '../core/motion';
 import { robotParts } from '../core/parts';
 import { PRESETS, makePreset, type PresetName } from '../core/presets';
-import { treadCentre } from '../core/stairs';
+import { endlessStairs, treadCentre } from '../core/stairs';
 import { MAX_POINTS, nameProblem, type Solution } from '../core/solution';
 import { SEARCH, initCollision, makeWorld, validate, type Report } from '../core/validate';
 import { Library } from './library';
@@ -23,7 +23,7 @@ const unusable = await library.load();
 /** The working state. These objects are edited in place by the controls. */
 const { design, stairs, gait: gaitParams } = library.open(library.current);
 const working = (): Solution => ({ version: 1, design, stairs, gait: gaitParams });
-const options = { holdWheels: true, block: true, com: true, clearance: true, paths: true, follow: true, secondsPerStep: 2, edit: 'None' };
+const options = { holdWheels: true, block: true, com: true, clearance: true, paths: true, follow: true, escalator: false, secondsPerStep: 2, edit: 'None' };
 
 let world = makeWorld(stairs);
 /** The starting pose to return to when the stairs change; null means the climb. */
@@ -67,15 +67,44 @@ function advance() {
 
 // ---- Climbing ----
 
+/**
+ * Escalator mode repeats these three steps for ever. After three steps every leg is back in the same pose,
+ * three steps higher, so on stairs that look endless, going back while the camera does too can't be seen.
+ */
+const LOOP = { start: 1, steps: 3 };
+/** Steps drawn beyond each end of the real stairs in escalator mode. */
+const EXTRA_STEPS = 40;
+
+/** Steady travel along the stairs over this many steps. */
+const alongStairs = (steps: number): Vec3 => [steps * stairs.run, 0, steps * stairs.rise];
+const showStairs = () => view.setStairs(options.escalator ? endlessStairs(stairs, EXTRA_STEPS) : world.obstacles);
+
+let escalatorControl: Controller;
+
+function setEscalator(on: boolean) {
+  options.escalator = on;
+  escalatorControl.updateDisplay();
+  showStairs();
+  if (!on) view.lightAt([0, 0, 0]);
+  // A pose set by hand, or on the floor, has no place on the endless stairs.
+  const fromClimb = presetName === null && !posed;
+  if (on || fromClimb) showClimb(climbTime, false);
+  if (on && !fromClimb) view.lookAt(state.body.p);
+  if (on && !playing) play('up');
+  drawPaths(climb);
+}
+
 function play(p: Playing) {
   playing = p;
   timeline.setPlaying(p);
+  if (options.escalator) return;
   if (p === 'up' && climbTime >= gait.length) climbTime = 0;
   if (p === 'down' && climbTime <= 0) climbTime = gait.length;
 }
 
-function showClimb(t: number, follow = options.follow) {
+function showClimb(t: number, follow = options.follow || options.escalator) {
   const target = Math.max(0, Math.min(gait.length, t));
+  const steps = target - climbTime;
   climbTime = target;
   posed = false;
   pending = null;
@@ -83,8 +112,10 @@ function showClimb(t: number, follow = options.follow) {
   const before = state.body.p;
   state = gait.pose(climbTime).state;
   notice = '';
-  if (follow) view.follow(sub(state.body.p, before));
-  timeline.setTime(climbTime);
+  // On the escalator the camera keeps a steady pace, so only the robot's own movement shows.
+  if (follow) view.follow(options.escalator ? alongStairs(steps) : sub(state.body.p, before));
+  view.lightAt(options.escalator ? alongStairs(climbTime - LOOP.start) : [0, 0, 0]);
+  timeline.setTime(climbTime, options.escalator);
   refresh();
 }
 
@@ -100,16 +131,19 @@ const STUCK_COLOUR = '#f0a020';
  */
 function drawPaths(analysed: ClimbAnalysis | null) {
   const perSample = 2;
-  const times = Array.from({ length: gait.length * ANALYSIS_RATE * perSample + 1 }, (_, i) => i / (ANALYSIS_RATE * perSample));
+  const endless = options.escalator;
+  const first = endless ? LOOP.start * ANALYSIS_RATE * perSample : 0;
+  const count = (endless ? LOOP.steps : gait.length) * ANALYSIS_RATE * perSample + 1;
+  const times = Array.from({ length: count }, (_, i) => (first + i) / (ANALYSIS_RATE * perSample));
   const marks = (leg: number | null) => (analysed ? times.map((_, i) => {
-    const { problems, pathHits } = analysed.samples[Math.round(i / perSample)];
+    const { problems, pathHits } = analysed.samples[Math.round((first + i) / perSample)];
     return leg !== null && pathHits[leg] ? BAD_COLOUR : problems.length ? STUCK_COLOUR : null;
   }) : undefined);
   const edited = editedLeg();
   const editingHub = options.edit === 'Hub';
   const feet = times.map((t) => gait.feet(t));
   const poses = times.map((t) => gait.pose(t));
-  view.setPaths(options.paths ? [
+  const paths: Parameters<typeof view.setPaths>[0] = options.paths ? [
     ...LEG_COLOURS.slice(0, design.legs).map((colour, leg) => ({
       colour, points: feet.map((f) => f[leg].point), marks: !editingHub && (edited === null || edited === leg) ? marks(leg) : undefined,
     })),
@@ -118,7 +152,12 @@ function drawPaths(analysed: ClimbAnalysis | null) {
       { colour: HUB_PATH, points: poses.map((p) => p.state.body.p), marks: marks(null) },
       ...(gait.balanceShift() > 1e-3 ? [{ colour: FREE_POINT, points: times.map(gait.hubPath) }] : []),
     ] : []),
-  ] : []);
+  ] : [];
+  const repeats = endless ? Math.floor(EXTRA_STEPS / LOOP.steps) : 0;
+  view.setPaths(paths.map(({ colour, points, marks }) => {
+    const copies = Array.from({ length: 2 * repeats + 1 }, (_, i) => alongStairs((i - repeats) * LOOP.steps));
+    return { colour, points: copies.flatMap((by) => points.map((p) => add(p, by))), marks: marks && copies.flatMap(() => marks) };
+  }));
 }
 
 /** Rebuild the motion after a change; the full check waits until changes pause. */
@@ -133,7 +172,7 @@ function rebuildClimb() {
     climb = analyseClimb(design, world, gait, ANALYSIS_RATE);
     drawPaths(climb);
     timeline.setClimb(gait.length, climb.samples);
-    timeline.setTime(climbTime);
+    timeline.setTime(climbTime, options.escalator);
     renderStatus();
   }, 150);
 }
@@ -262,7 +301,7 @@ function showSolution(solution: Solution) {
   lastEdit = 0;
   climb = null;
   world = makeWorld(stairs);
-  view.setStairs(world.obstacles);
+  showStairs();
   showLegControls();
   gaitChanged();
   view.lookAt(state.body.p);
@@ -446,6 +485,7 @@ function loadPreset(name: PresetName) {
   play(null);
   pending = null;
   if (next) {
+    if (options.escalator) setEscalator(false);
     presetName = name;
     state = next;
     notice = '';
@@ -686,7 +726,7 @@ function buildPanel() {
   const changeStairs = (change: () => void) => {
     change();
     world = makeWorld(stairs);
-    view.setStairs(world.obstacles);
+    showStairs();
     rebuildClimb();
     if (presetName === null) return showClimb(climbTime);
     // The old pose rarely fits new stairs, so start the current pose again.
@@ -710,6 +750,7 @@ function buildPanel() {
   flight.close();
 
   const display = gui.addFolder('Display');
+  escalatorControl = display.add({ get on() { return options.escalator; }, set on(v: boolean) { setEscalator(v); } }, 'on').name('Escalator (endless climb)');
   display.add(options, 'paths').name('Wheel paths').onChange(rebuildClimb);
   display.add(options, 'follow').name('Camera follows climb');
   display.add(options, 'com').name('Centre of mass').onChange(refresh);
@@ -805,7 +846,7 @@ function refresh() {
 }
 
 buildPanel();
-view.setStairs(world.obstacles);
+showStairs();
 view.lookAt(state.body.p);
 rebuildClimb();
 showClimb(0);
@@ -815,8 +856,11 @@ function frame(now = performance.now()) {
   const elapsed = Math.min(0.1, (now - lastFrame) / 1000);
   lastFrame = now;
   if (playing) {
-    const next = climbTime + (playing === 'up' ? elapsed : -elapsed) / options.secondsPerStep;
-    if (next <= 0 || next >= gait.length) play(null);
+    let next = climbTime + (playing === 'up' ? elapsed : -elapsed) / options.secondsPerStep;
+    if (options.escalator) {
+      if (playing === 'up' && next >= LOOP.start + LOOP.steps) next -= LOOP.steps;
+      if (playing === 'down' && next < LOOP.start) next += LOOP.steps;
+    } else if (next <= 0 || next >= gait.length) play(null);
     showClimb(next);
   }
   advance();

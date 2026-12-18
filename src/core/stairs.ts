@@ -81,6 +81,16 @@ export function buildStairs(s: StairSpec): Obstacle[] {
   return out;
 }
 
+/**
+ * The same stairs with `extra` more steps below and above, and no floor: for drawing a climb that never ends.
+ * Every step of the original flight is where it was.
+ */
+export function endlessStairs(s: StairSpec, extra: number): Obstacle[] {
+  return buildStairs({ ...s, risers: s.risers + 2 * extra }).filter((o) => o.kind !== 'floor').map((o) => ({
+    ...o, frame: { ...o.frame, p: [o.frame.p[0] - extra * s.run, o.frame.p[1], o.frame.p[2] - extra * s.rise] },
+  }));
+}
+
 /** Height of the surface under (x, y). Beside the stairs that is the lower floor. */
 export function heightAt(s: StairSpec, x: number, y: number): number {
   if (Math.abs(y) > s.width / 2) return 0;
