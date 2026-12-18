@@ -4,7 +4,7 @@ import { MISS_TOLERANCE, type Foot, type Gait } from './gait';
 import { legPoints, limitedJoints, showJoint, type LegJoints, type LimitName, type RobotState } from './kinematics';
 import { lerp3, rotWithY, wrap, type Vec3 } from './math';
 import { robotParts, type Solid } from './parts';
-import { contact, validate, type Clearance, type Violation, type World } from './validate';
+import { contact, standsOn, validate, type Clearance, type Violation, type World } from './validate';
 
 export interface ClimbSample {
   t: number;
@@ -78,8 +78,7 @@ export function pathGap(d: RobotDesign, world: World, foot: Foot, search: number
     const c = contact(wheel, o, search);
     if (!c) continue;
     // Resting on a surface, or lifting off and landing, is contact from above.
-    const above = (o.kind === 'tread' || o.kind === 'floor') && c.normal[2] > 0.99;
-    if (above && c.distance > -0.0005) continue;
+    if (standsOn(o, foot.point, c) && c.distance > -0.0005) continue;
     gap = Math.min(gap ?? Infinity, c.distance);
   }
   return gap;

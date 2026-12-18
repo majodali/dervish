@@ -122,6 +122,18 @@ describe('steady climb', () => {
   });
 });
 
+describe.each(['Sliding climb', 'Sliding climb high hub'])('%s', (name) => {
+  const solution = parseSolution(JSON.parse(readFileSync(`solutions/base/${name}.json`, 'utf8')))!;
+  const between = makeWorld({ ...solution.stairs, wallLeft: true, wallRight: true });
+  const sliding = buildGait(solution.design, solution.stairs, solution.gait);
+
+  test('is possible throughout, on stairs with walls on both sides', () => {
+    // The odd time is one where a wheel exactly on its tread was once taken to be off it.
+    const bad = [...times(200), 2.2255].flatMap((t) => climbProblems(solution.design, between, sliding, t, 0.002).problems.map((p) => `${t}: ${p}`));
+    expect(bad).toEqual([]);
+  });
+});
+
 /** A climb the legs can't follow: the solver must still behave. */
 const sketchDesign = defaultDesign();
 const sketch: GaitParams = {

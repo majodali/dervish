@@ -124,6 +124,20 @@ export function contact(a: Solid, b: Solid, within: number): Contact | null {
   };
 }
 
+/**
+ * Whether a wheel near a tread or the floor is standing on it, rather than against its edge. `lowest` is the
+ * wheel's lowest point. The direction of a contact is unreliable when the solids all but touch, so a wheel
+ * above the surface and level with its top counts too.
+ */
+export function standsOn(o: Obstacle, lowest: Vec3, c: Contact): boolean {
+  if (o.kind !== 'tread' && o.kind !== 'floor') return false;
+  if (c.normal[2] > 0.99) return true;
+  if (o.shape.type !== 'box' || Math.abs(c.distance) > PLANTED_TOLERANCE) return false;
+  const [x, y, z] = sub(lowest, o.frame.p);
+  const [hx, hy, hz] = o.shape.half;
+  return Math.abs(x) <= hx && Math.abs(y) <= hy && Math.abs(z - hz) <= PLANTED_TOLERANCE;
+}
+
 // ---- Checks ----
 
 function limitViolations(d: RobotDesign, s: RobotState): Violation[] {
@@ -174,7 +188,7 @@ export function validate(d: RobotDesign, world: World, s: RobotState, search = S
     for (const o of world.obstacles) {
       const c = contact(a, o, search);
       if (!c) continue;
-      const restingOn = a.link === 'wheel' && (o.kind === 'tread' || o.kind === 'floor') && c.normal[2] > 0.99;
+      const restingOn = a.link === 'wheel' && standsOn(o, feet[a.leg], c);
       if (!restingOn) {
         record(a, o, c, [a]);
         continue;
