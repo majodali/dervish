@@ -122,7 +122,7 @@ describe('steady climb', () => {
   });
 });
 
-describe.each(['Sliding climb', 'Sliding climb high hub'])('%s', (name) => {
+describe.each(['Sliding climb', 'Sliding climb high hub', 'Sliding climb steady hub'])('%s', (name) => {
   const solution = parseSolution(JSON.parse(readFileSync(`solutions/base/${name}.json`, 'utf8')))!;
   const between = makeWorld({ ...solution.stairs, wallLeft: true, wallRight: true });
   const sliding = buildGait(solution.design, solution.stairs, solution.gait);
@@ -132,6 +132,14 @@ describe.each(['Sliding climb', 'Sliding climb high hub'])('%s', (name) => {
     const bad = [...times(200), 2.2255].flatMap((t) => climbProblems(solution.design, between, sliding, t, 0.002).problems.map((p) => `${t}: ${p}`));
     expect(bad).toEqual([]);
   });
+});
+
+test('the steady hub climb keeps the hub within 20 mm of a straight line, and yaw within 80 degrees', () => {
+  const s = parseSolution(JSON.parse(readFileSync('solutions/base/Sliding climb steady hub.json', 'utf8')))!;
+  const between = makeWorld({ ...s.stairs, wallLeft: true, wallRight: true });
+  const { hubSway, joints } = analyseClimb(s.design, between, buildGait(s.design, s.stairs, s.gait));
+  expect(Math.max(...hubSway)).toBeLessThan(0.02);
+  expect(Math.max(-joints.yaw!.min, joints.yaw!.max)).toBeLessThan(80 * DEG);
 });
 
 /** A climb the legs can't follow: the solver must still behave. */
