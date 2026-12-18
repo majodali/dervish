@@ -5,7 +5,7 @@ import { DEG, IDENTITY, dist, rotFromYpr, rotWithY, rotate, toQuat, wrap, type R
 import { applyMove } from '../src/core/motion';
 import { capsuleBetween, type Solid } from '../src/core/parts';
 import { defaultStairs, heightAt, treadCentre } from '../src/core/stairs';
-import { contact, initCollision, makeWorld, validate } from '../src/core/validate';
+import { contact, initCollision, lowerBound, makeWorld, validate } from '../src/core/validate';
 import { POSES, benchDesign, makePose } from './poses';
 
 const design = benchDesign();
@@ -78,6 +78,28 @@ describe('collision queries', () => {
     expect(contact(a, cube, 1)!.distance).toBeCloseTo(0.08, 3);
     const b = capsuleBetween([0, -0.1, 0.7], [0, 0.1, 0.7], 0.03);
     expect(contact(a, b, 1)!.distance).toBeCloseTo(0.05, 3);
+  });
+
+  test('the quick bound never exceeds the real distance', () => {
+    let seed = 1;
+    const random = (a: number, b: number) => {
+      seed = (seed * 16807) % 2147483647;
+      return a + ((b - a) * seed) / 2147483647;
+    };
+    const point = (): Vec3 => [random(-0.6, 0.6), random(-0.6, 0.6), random(-0.6, 0.6)];
+    for (let i = 0; i < 3000; i++) {
+      const a = capsuleBetween(point(), point(), random(0.01, 0.04));
+      // Parallel capsules are a special case in the bound.
+      const shift = point();
+      const b = i % 5 === 0 ? { ...a, frame: { ...a.frame, p: a.frame.p.map((v, k) => v + shift[k]) as Vec3 } } : capsuleBetween(point(), point(), 0.02);
+      const box: Solid = { shape: { type: 'box', half: [random(0.05, 0.3), random(0.05, 0.3), 0.02] }, frame: { p: point(), r: IDENTITY } };
+      for (const other of [b, box]) {
+        const bound = lowerBound(a, other);
+        // Asking for everything within the bound must find nothing closer than it.
+        const real = contact(a, other, 5)!.distance;
+        expect(bound).toBeLessThanOrEqual(Math.max(real, 0) + 1e-6);
+      }
+    }
   });
 
   test('a cambered wheel touches exactly at its computed lowest point', () => {

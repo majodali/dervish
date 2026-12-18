@@ -1,7 +1,10 @@
 /** A complete, self-contained design: robot, stairs and climb. Nothing is looked up from defaults later. */
 import { defaultDesign, type RobotDesign } from './design';
-import { defaultGait, freeHub, type GaitParams } from './gait';
+import { defaultGait, freeHub, hubTimes, moveHubPoints, type GaitParams, type HubPoint } from './gait';
 import { defaultStairs, type StairSpec } from './stairs';
+
+/** Most points a wheel path may have in the air, or on the tread. */
+export const MAX_POINTS = 16;
 
 export interface Solution {
   version: 1;
@@ -21,18 +24,49 @@ function sameShape(a: unknown, b: unknown): boolean {
 }
 
 export function isSolution(value: unknown): value is Solution {
-  const { hub, ...gait } = defaultGait();
+  const { hub: _, air, ground, ...gait } = defaultGait();
   if (!sameShape({ version: 1, design: defaultDesign(), stairs: defaultStairs(), gait }, value)) return false;
   const solution = value as Solution;
-  return solution.version === 1 && Array.isArray(solution.gait.hub) && solution.gait.hub.length === hub.length
+  // Wheel paths may have any number of points.
+  const { air: inAir, ground: onTread } = solution.gait;
+  const points = (list: unknown, like: number[], least: number) => Array.isArray(list) && list.length >= least && list.length <= MAX_POINTS
+    && list.every((p) => sameShape(like, p));
+  if (!points(inAir, air[0], 1) || !points(onTread, ground[0], 3)) return false;
+  return solution.version === 1 && ['folding', 'sliding'].includes(solution.design.leg)
+    && Array.isArray(solution.gait.hub) && solution.gait.hub.length === inAir.length + onTread.length
     && solution.gait.hub.every((p) => Array.isArray(p) && p.length === 3 && p.every((v) => v === null || Number.isFinite(v)));
 }
 
-/** A solution read from outside, or null. Those saved before the hub's path could be edited get a free one. */
+/** Adds whatever `value` lacks, at any depth. */
+function fill(defaults: object, value: object): object {
+  const out: Record<string, unknown> = { ...value };
+  for (const [k, v] of Object.entries(defaults)) {
+    if (!(k in out)) out[k] = v;
+    else if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object') out[k] = fill(v, out[k] as object);
+  }
+  return out;
+}
+
+/** Earlier files have no hub points, or four at times of their own. */
+function withHub(gait: GaitParams): GaitParams {
+  if (!Array.isArray(gait.air) || !Array.isArray(gait.ground)) return gait; // rejected later
+  const count = gait.air.length + gait.ground.length;
+  const hub = gait.hub as HubPoint[] | undefined;
+  if (!hub) return { ...gait, hub: freeHub(count) };
+  if (!Array.isArray(hub) || hub.length !== 4 || count === 4 || !hub.every(Array.isArray)) return gait;
+  const rest = 1 - gait.swing;
+  const times = [gait.swing / 4, (3 * gait.swing) / 4, gait.swing + rest / 3, gait.swing + (2 * rest) / 3];
+  return { ...gait, hub: moveHubPoints(hub, times, hubTimes(gait)) };
+}
+
+/** A solution read from outside, or null. Older ones lack the hub's path and the choice of leg, so those are added. */
 export function parseSolution(value: unknown): Solution | null {
-  const gait = (value as Partial<Solution> | null)?.gait;
-  const upgraded = gait && typeof gait === 'object' && !('hub' in gait)
-    ? { ...(value as Solution), gait: { ...(gait as GaitParams), hub: freeHub() } } : value;
+  const { gait, design } = (value ?? {}) as Partial<Solution>;
+  if (!gait || typeof gait !== 'object' || !design || typeof design !== 'object') return null;
+  const { leg, shinTubes, limits: { elbow, slide } } = defaultDesign();
+  const upgraded = {
+    ...(value as object), gait: withHub(gait), design: fill({ leg, shinTubes, limits: { elbow, slide } }, design),
+  };
   return isSolution(upgraded) ? upgraded : null;
 }
 

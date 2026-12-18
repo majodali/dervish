@@ -6,16 +6,20 @@
  *     --from=file.json  start from a solution in solutions/base or solutions/saved
  *     --out=file.json   save the result as a new solution
  *     --sway=1          prefer less sway of the centre of mass (cost per metre, peak to peak)
- *     --compact=1       prefer shorter legs (cost per metre of thigh + forearm + shin)
+ *     --compact=1       prefer shorter legs (cost per metre of thigh + forearm + shin, or the shin's travel if it slides)
+ *     --above=1         prefer legs that stay low (cost per metre above the top of the hub)
+ *     --leg=sliding     change the type of leg; --tubes=3 sets how many tubes a sliding shin has
+ *     --elbow=-1        bend sliding legs the other way
  *     --ankle-min=-60   change the ankle's lower limit, degrees
  *     --yaw-max=100     change the yaw limit, degrees each way
+ *     --air=5 --ground=9  describe the wheel path by this many points
  *     --seed=1 --evals=20000
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { climbProblems } from '../src/core/climb';
+import { aboveHub, climbProblems, pathGap } from '../src/core/climb';
 import { defaultDesign, type RobotDesign } from '../src/core/design';
-import { MISS_TOLERANCE, buildGait, defaultGait, type GaitParams, type Harmonics, type Vec2 } from '../src/core/gait';
-import { ankleAngle } from '../src/core/kinematics';
+import { MISS_TOLERANCE, buildGait, defaultGait, withPathPoints, type GaitParams, type Harmonics, type Vec2 } from '../src/core/gait';
+import { SLIDE_PER_RADIAN, crownHeight, legJoints, limitedJoints } from '../src/core/kinematics';
 import { DEG, wrap, type Vec3 } from '../src/core/math';
 import { parseSolution, type Solution } from '../src/core/solution';
 import { defaultStairs } from '../src/core/stairs';
@@ -26,6 +30,7 @@ const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`
 const number = (name: string, fallback: number) => Number(arg(name) ?? fallback);
 const swayWeight = number('sway', 0);
 const compact = number('compact', 0);
+const above = number('above', 0);
 const seed = number('seed', 1);
 
 await initCollision();
@@ -42,7 +47,17 @@ if (out && existsSync(out)) throw new Error(`${out} already exists; choose anoth
 const stairs = { ...(saved ? saved.stairs : defaultStairs()), wallLeft: true, wallRight: true };
 const world = makeWorld(stairs);
 const d: RobotDesign = saved ? saved.design : defaultDesign();
-const g: GaitParams = saved ? saved.gait : defaultGait();
+if (arg('leg')) d.leg = arg('leg') as RobotDesign['leg'];
+const sliding = d.leg === 'sliding';
+d.shinTubes = number('tubes', d.shinTubes);
+if (number('elbow', 1) < 0) d.limits.elbow = [-d.limits.elbow[1], -d.limits.elbow[0]];
+/** A sliding shin's travel is whatever the climb needs, so search without limits and measure it. */
+const SLIDE_FREE: RobotDesign['limits']['slide'] = [0.02, 1.5];
+/** The axle can't come closer to the arm than this: wheel, fork, and a little shin. */
+const SLIDE_LEAST = crownHeight(d) + d.linkRadius + 0.01;
+const SLIDE_SPARE = 0.01;
+const rough = saved ? saved.gait : defaultGait();
+const g = withPathPoints(rough, stairs, number('air', rough.air.length), number('ground', rough.ground.length));
 if (arg('ankle-min')) d.limits.ankle[0] = number('ankle-min', 0) * DEG;
 if (arg('yaw-max')) d.limits.yaw = [-number('yaw-max', 0) * DEG, number('yaw-max', 0) * DEG];
 
@@ -64,9 +79,10 @@ for (const p of g.ground) {
   vary(p, 1, -0.42, 0.42);
 }
 g.air.forEach((p, i) => {
-  vary(p, 0, [-0.4, 0.4, 1.2][i], [2, 2.8, 3.4][i]);
+  const q = (i + 1) / (g.air.length + 1) - 0.25; // ranges follow the climb from tread to tread
+  vary(p, 0, -0.4 + 3.2 * q, 2 + 2.8 * q);
   vary(p, 1, -0.45, 0.3);
-  vary(p, 2, [0.25, 1, 2][i], [3, 4, 4.3][i]);
+  vary(p, 2, 0.25 + 3.5 * q, 3 + 2.6 * q);
 });
 for (let i = 0; i < 4; i++) {
   vary(g.swayX, i, i < 2 ? -0.05 : -0.025, i < 2 ? 0.05 : 0.025);
@@ -79,7 +95,7 @@ if (process.argv.includes('--dims')) {
   vary(d, 'hipRadius', 0.04, 0.16);
   vary(d, 'thigh', 0.15, 0.6);
   vary(d, 'forearm', 0.2, 0.7);
-  vary(d, 'shin', 0.15, 0.5);
+  if (!sliding) vary(d, 'shin', 0.15, 0.5);
 }
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -93,36 +109,57 @@ function apply(x: number[]) {
 const SAMPLES = 60;
 /** Collisions are slower to check, so a search from scratch does so every third sample; refining checks them all. */
 const COLLISION_EVERY = from ? 1 : 3;
+/** Points checked along one wheel's three-step path. */
+const PATH_SAMPLES = 240;
 const JOINT_MARGIN = 8 * DEG;
 const GAP_MARGIN = 0.015;
 
 /** 0 when every margin is met; worst cases dominate. Also prefers gentle joint motion. */
 function cost(x: number[], report?: (line: string) => void): number {
   apply(x);
+  if (sliding) d.limits.slide = SLIDE_FREE;
   const gait = buildGait(d, stairs, g);
+  if (sliding) {
+    const used = Array.from({ length: SAMPLES + 1 }, (_, i) => gait.pose(2 + i / SAMPLES).state.legs.map((j) => j.slide)).flat();
+    // The motion stays the same within these limits; they set the length of the shin's tubes.
+    d.limits.slide = [Math.min(...used) - SLIDE_SPARE, Math.max(...used) + SLIDE_SPARE];
+  }
   const worst: Record<string, number> = {};
   const note = (key: string, lack: number) => { worst[key] = Math.max(worst[key] ?? 0, lack); };
   const outside = x.reduce((sum, v) => sum + Math.max(0, -v, v - 1) ** 2, 0);
 
   let previous = gait.pose(2).state;
-  const peak = { yaw: 0, hip: 0, knee: 0, steer: 0 };
+  const moving = [...legJoints(d), 'steer'] as const;
+  const peak: Record<string, number> = Object.fromEntries(moving.map((name) => [name, 0]));
+  let height = 0;
   const states = [];
   for (let i = 0; i <= SAMPLES; i++) {
     const { state, misses } = gait.pose(2 + i / SAMPLES);
     if (Math.max(...misses) > MISS_TOLERANCE) note('reach', 1 + Math.max(...misses) / 0.02);
     state.legs.forEach((j, leg) => {
-      for (const [name, value, [min, max]] of [
-        ['yaw', j.yaw, d.limits.yaw], ['hip', j.hip, d.limits.hip],
-        ['knee', j.knee, d.limits.knee], ['ankle', ankleAngle(j), d.limits.ankle],
-      ] as const) note(name, 1 - Math.min(value - min, max - value) / JOINT_MARGIN);
-      for (const name of ['yaw', 'hip', 'knee', 'steer'] as const) {
-        peak[name] = Math.max(peak[name], Math.abs(wrap(j[name] - previous.legs[leg][name])) * SAMPLES);
+      for (const { name, value, range: [min, max] } of limitedJoints(d, j)) {
+        if (name !== 'slide') note(name, 1 - Math.min(value - min, max - value) / JOINT_MARGIN);
       }
+      for (const name of moving) peak[name] = Math.max(peak[name], Math.abs(wrap(j[name] - previous.legs[leg][name])) * SAMPLES);
     });
+    height = Math.max(height, aboveHub(d, state).height);
     previous = state;
     states.push(state);
   }
-  for (const name of ['yaw', 'hip', 'knee'] as const) note(`${name} speed`, (peak[name] / DEG - 800) / 300);
+  if (sliding) note('slide', 1 + (SLIDE_LEAST - d.limits.slide[0]) / 0.02);
+  // The wheel's own path against the stairs and walls. Unlike the full check this works however badly
+  // the legs fit, and it looks closely enough to see a wheel clip a step in passing.
+  let clash = 0;
+  for (let i = 0; i < PATH_SAMPLES; i++) {
+    const gap = pathGap(d, world, gait.feet(3 + (3 * i) / PATH_SAMPLES)[0], GAP_MARGIN);
+    if (gap === null) continue;
+    note('path', 1 - gap / GAP_MARGIN);
+    clash += Math.max(0, -gap) / PATH_SAMPLES;
+  }
+  note('path overlap', clash / 0.002);
+  for (const name of legJoints(d)) {
+    note(`${name} speed`, name === 'slide' ? peak.slide - 3 : (peak[name] / DEG - 800) / 300);
+  }
   note('steer speed', (peak.steer / DEG - 1500) / 1000);
 
   const path = states.map((_, i) => gait.com(2 + i / SAMPLES));
@@ -134,11 +171,12 @@ function cost(x: number[], report?: (line: string) => void): number {
   // being checked at all, so a pose the legs can reach always scores better than one they can't.
   const total = () => Object.entries(worst).reduce((sum, [key, v]) => {
     const c = Math.max(0, v) ** 2;
-    return sum + (['gap', 'balance', 'tread'].includes(key) ? c / (1 + c / 30) : c);
+    return sum + (['gap', 'balance', 'tread', 'path', 'path overlap'].includes(key) ? c / (1 + c / 30) : c);
   }, 0);
-  const speed = (peak.yaw + peak.hip + peak.knee) / (3 * 360 * DEG);
+  const speed = legJoints(d).reduce((sum, name) => sum + (name === 'slide' ? peak.slide / SLIDE_PER_RADIAN : peak[name]), 0) / (3 * 360 * DEG);
+  const vertical = sliding ? d.limits.slide[1] - d.limits.slide[0] : d.shin;
   const preference = 0.02 * speed ** 2 + swayWeight * Math.hypot(...sway)
-    + compact * (d.thigh + d.forearm + d.shin) + 10 * outside;
+    + compact * (d.thigh + d.forearm + vertical) + above * height + 10 * outside;
 
   // Leave the slow collision checks until the legs roughly reach.
   const reachable = total() <= 12;
@@ -162,9 +200,9 @@ function cost(x: number[], report?: (line: string) => void): number {
   if (report) {
     const round = (o: object) => JSON.stringify(o, (_, v) => (typeof v === 'number' ? +v.toFixed(2) : v));
     report(`lack (0 = full margin, >1 = impossible): ${round(worst)}`);
-    report(`peak joint speeds, deg/step: ${Object.entries(peak).map(([k, v]) => `${k} ${(v / DEG).toFixed(0)}`).join(', ')}`);
+    report(`peak joint speeds, deg/step: ${Object.entries(peak).map(([k, v]) => (k === 'slide' ? `slide ${(v * 1000).toFixed(0)} mm` : `${k} ${(v / DEG).toFixed(0)}`)).join(', ')}`);
     report(`sway, mm (forward / side / up): ${sway.map((v) => Math.round(v * 1000)).join(' / ')}`);
-    report(`legs, mm: hip radius ${Math.round(d.hipRadius * 1000)}, ${[d.thigh, d.forearm, d.shin].map((v) => Math.round(v * 1000)).join(' + ')}`);
+    report(`legs, mm: hip radius ${Math.round(d.hipRadius * 1000)}, ${[d.thigh, d.forearm, vertical].map((v) => Math.round(v * 1000)).join(' + ')}${sliding ? ` travel (${d.limits.slide.map((v) => Math.round(v * 1000)).join(' to ')})` : ''}; up to ${Math.round(height * 1000)} above the hub, two-wheel share ${g.swing.toFixed(2)}`);
     if (Object.keys(hits).length) report(`overlaps, mm: ${JSON.stringify(hits)}`);
   }
   return total() + preference + (reachable ? 0 : 100);
@@ -196,6 +234,7 @@ const gait: GaitParams = {
   hub: g.hub,
 };
 for (const key of ['hubRadius', 'hipRadius', 'thigh', 'forearm', 'shin'] as const) d[key] = tidy(d[key]);
+d.limits.slide = d.limits.slide.map(tidy) as RobotDesign['limits']['slide'];
 // The search samples one step sparsely; check the whole climb finely before believing it.
 const finalGait = buildGait(d, stairs, gait);
 const FINE = 400;

@@ -1,19 +1,19 @@
 import GUI, { type Controller } from 'lil-gui';
 import * as THREE from 'three';
 import { balancedBody } from '../core/balance';
-import { legName, motorCount, type Range } from '../core/design';
+import { legName, motorCount, type LegType, type Range } from '../core/design';
 import { analyseClimb, climbProblems, type ClimbAnalysis } from '../core/climb';
-import { buildGait, freeHub, hubTimes, knotTimes, type Gait } from '../core/gait';
-import { footPose, solvePose, type BodyPose, type JointName, type RobotState } from '../core/kinematics';
+import { buildGait, freeHub, hubTimes, knotTimes, linkedHubPoints, withPathPoints, type Gait } from '../core/gait';
+import { footPose, showJoint, solvePose, type BodyPose, type JointName, type LimitName, type RobotState } from '../core/kinematics';
 import { DEG, nearest, sub, wrap, type Vec3 } from '../core/math';
 import { applyMove, type Move } from '../core/motion';
 import { robotParts } from '../core/parts';
 import { PRESETS, makePreset, type PresetName } from '../core/presets';
 import { treadCentre } from '../core/stairs';
-import { nameProblem, type Solution } from '../core/solution';
+import { MAX_POINTS, nameProblem, type Solution } from '../core/solution';
 import { SEARCH, initCollision, makeWorld, validate, type Report } from '../core/validate';
 import { Library } from './library';
-import { LEG_COLOURS, SceneView, type Selection } from './scene';
+import { BAD_COLOUR, LEG_COLOURS, SceneView, type Selection } from './scene';
 import { Timeline, type Playing } from './timeline';
 
 await initCollision();
@@ -91,20 +91,29 @@ function showClimb(t: number, follow = options.follow) {
 const ANALYSIS_RATE = 30;
 let analysisTimer = 0;
 
-/** Draw every wheel's path; stretches where the climb is impossible are red once it has been analysed. */
+/** The robot can't do this part, but the wheel's own path is clear. */
+const STUCK_COLOUR = '#f0a020';
+
+/**
+ * Draw every wheel's path. Once analysed, it is red where the wheel itself would hit something, and
+ * amber where the climb is impossible for another reason.
+ */
 function drawPaths(analysed: ClimbAnalysis | null) {
   const perSample = 2;
   const times = Array.from({ length: gait.length * ANALYSIS_RATE * perSample + 1 }, (_, i) => i / (ANALYSIS_RATE * perSample));
-  const bad = analysed ? times.map((_, i) => analysed.samples[Math.round(i / perSample)].problems.length > 0) : undefined;
+  const marks = (leg: number | null) => (analysed ? times.map((_, i) => {
+    const { problems, pathHits } = analysed.samples[Math.round(i / perSample)];
+    return leg !== null && pathHits[leg] ? BAD_COLOUR : problems.length ? STUCK_COLOUR : null;
+  }) : undefined);
   const edited = editedLeg();
   const editingHub = options.edit === 'Hub';
   const feet = times.map((t) => gait.feet(t));
   view.setPaths(options.paths ? [
     ...LEG_COLOURS.slice(0, design.legs).map((colour, leg) => ({
-      colour, points: feet.map((f) => f[leg].point), bad: !editingHub && (edited === null || edited === leg) ? bad : undefined,
+      colour, points: feet.map((f) => f[leg].point), marks: !editingHub && (edited === null || edited === leg) ? marks(leg) : undefined,
     })),
     { colour: '#7a1fa2', points: times.map(gait.com) },
-    ...(editingHub ? [{ colour: HUB_PATH, points: times.map((t) => gait.pose(t).state.body.p), bad }] : []),
+    ...(editingHub ? [{ colour: HUB_PATH, points: times.map((t) => gait.pose(t).state.body.p), marks: marks(null) }] : []),
   ] : []);
 }
 
@@ -130,9 +139,8 @@ function rebuildClimb() {
 const HUB_PATH = '#2b3138';
 const FREE_POINT = '#9aa5b1';
 const editedLeg = () => (/^Leg /.test(options.edit) ? options.edit.charCodeAt(4) - 65 : null);
-/** The hub's points are shown for the second step, clear of the floor. */
-const HUB_STEP = 1;
-const hubPointTimes = () => hubTimes(gaitParams).map((t) => HUB_STEP + t);
+/** The hub's points are shown over leg A's cycle, so each is at the same moment as that wheel's point. */
+const hubPointTimes = () => hubTimes(gaitParams).map((t) => cycleStart(0) + t);
 
 /** When the path being edited passes each of its points. */
 function editTimes(): number[] {
@@ -154,6 +162,8 @@ const hubBase = (index: number): Vec3 => {
 function fixHub(index: number, axis: number, position: number | null) {
   const value = position === null ? null : (position - hubBase(index)[axis]) / (axis === 0 ? stairs.run : 1);
   gaitParams.hub[index][axis] = value;
+  // Points at the same moment of the repeating motion can't be fixed separately.
+  if (value !== null) for (const k of linkedHubPoints(gaitParams, index)) gaitParams.hub[k][axis] = null;
 }
 
 /** Every leg follows the same path. This is when the edited leg starts its first complete cycle. */
@@ -171,7 +181,7 @@ function showPoints() {
   view.setPoints(editTimes().map((_, i) => ({
     p: editPoint(i),
     colour: i === selected ? '#111111' : leg !== null ? LEG_COLOURS[leg]
-      : gaitParams.hub[i].some((v) => v !== null) ? '#d0021b' : FREE_POINT,
+      : [i, ...linkedHubPoints(gaitParams, i)].some((k) => gaitParams.hub[k].some((v) => v !== null)) ? '#d0021b' : FREE_POINT,
   })), selected);
 }
 
@@ -196,6 +206,9 @@ function movePoint(index: number, [x, y, z]: Vec3) {
 const selectedPoint = () => (selection !== null && typeof selection === 'object' ? selection.point : null);
 /** Where the dragged point was when the drag began. */
 let dragStart: Vec3 | null = null;
+
+/** Bring the point-count sliders up to date. */
+const pointCounts: (() => void)[] = [];
 
 let history: string[] = [];
 let lastEdit = 0;
@@ -222,6 +235,7 @@ function undo() {
 function gaitChanged() {
   rebuildClimb();
   showClimb(climbTime, false);
+  for (const update of pointCounts) update();
   for (const c of gui.controllersRecursive()) c.updateDisplay();
 }
 
@@ -230,7 +244,9 @@ function gaitChanged() {
 function showSolution(solution: Solution) {
   select(null);
   play(null);
-  Object.assign(design, solution.design);
+  // The mass sliders are tied to this object, so keep it and change its contents.
+  const mass = Object.assign(design.mass, solution.design.mass);
+  Object.assign(design, solution.design, { mass });
   Object.assign(stairs, solution.stairs);
   Object.assign(gaitParams, solution.gait);
   history = [];
@@ -238,6 +254,7 @@ function showSolution(solution: Solution) {
   climb = null;
   world = makeWorld(stairs);
   view.setStairs(world.obstacles);
+  showLegControls();
   gaitChanged();
   view.lookAt(state.body.p);
 }
@@ -399,13 +416,20 @@ window.addEventListener('keydown', (e) => {
 
 // ---- Control panel ----
 
+/** Controls that only one type of leg has. */
+const legControls: { control: Controller; leg: LegType }[] = [];
+const onlyFor = (leg: LegType, control: Controller) => legControls.push({ control, leg });
+const showLegControls = () => legControls.forEach(({ control, leg }) => control.show(design.leg === leg));
+
 /** Controls showing the pose, refreshed whenever it changes. */
 const poseControls: Controller[] = [];
 
 /** A slider whose value lives in `state`, so it stops where the robot stops. */
 function poseSlider(folder: GUI, label: string, [min, max]: Range, step: number, get: () => number, set: (v: number) => void) {
   const proxy = { get value() { return get(); }, set value(v: number) { set(v); } };
-  poseControls.push(folder.add(proxy, 'value', min, max, step).decimals(1).name(label));
+  const control = folder.add(proxy, 'value', min, max, step).decimals(1).name(label);
+  poseControls.push(control);
+  return control;
 }
 
 function loadPreset(name: PresetName) {
@@ -458,10 +482,12 @@ function addHubControls(folder: GUI) {
     gaitChanged();
   };
   const chooser = {
-    get value() { return chosen() === null ? 'None' : String(point() + 1); },
-    set value(v: string) { select(v === 'None' ? null : { point: Number(v) - 1 }); },
+    get value() { return point() + 1; },
+    set value(v: number) { if (options.edit === 'Hub') select({ point: Math.min(v, gaitParams.hub.length) - 1 }); },
   };
-  poseControls.push(folder.add(chooser, 'value', ['None', '1', '2', '3', '4']).name('Point'));
+  const pointSlider = folder.add(chooser, 'value', 1, gaitParams.hub.length, 1).name('Point');
+  poseControls.push(pointSlider);
+  pointCounts.push(() => pointSlider.max(gaitParams.hub.length));
   const ranges: Range[] = [[-500, 2500], [-450, 450], [200, 2000]];
   ['Forward', 'Left', 'Height'].forEach((label, axis) => {
     const isFixed = () => chosen() !== null && gaitParams.hub[point()][axis] !== null;
@@ -482,7 +508,7 @@ function addHubControls(folder: GUI) {
       folder.add(position, 'value', ...ranges[axis], 1).decimals(1).name(`${label} (mm)`),
     );
   });
-  folder.add({ free: () => change(() => { gaitParams.hub = freeHub(); }) }, 'free').name('Free all hub points');
+  folder.add({ free: () => change(() => { gaitParams.hub = freeHub(gaitParams.hub.length); }) }, 'free').name('Free all hub points');
 }
 
 function buildPanel() {
@@ -513,14 +539,16 @@ function buildPanel() {
   for (let leg = 0; leg < design.legs; leg++) {
     const folder = gui.addFolder(`Leg ${legName(leg)} joints`);
     folder.onOpenClose((f) => { if (!f._closed) select(leg); });
-    const joint = (label: string, name: JointName, range: Range) => {
+    const joint = (label: string, name: JointName, range: Range) =>
       poseSlider(folder, label, [range[0] / DEG, range[1] / DEG], 0.5, () => state.legs[leg][name] / DEG,
         (v) => request({ type: 'joint', leg, joint: name, value: v * DEG }));
-    };
     // Wider than the design's limits, which are editable; moves stop at the limit.
     joint('Yaw (°)', 'yaw', [-120 * DEG, 120 * DEG]);
-    joint('Hip (°)', 'hip', [-120 * DEG, 180 * DEG]);
-    joint('Knee (°)', 'knee', [-180 * DEG, 0]);
+    onlyFor('folding', joint('Hip (°)', 'hip', [-120 * DEG, 180 * DEG]));
+    onlyFor('folding', joint('Knee (°)', 'knee', [-180 * DEG, 0]));
+    onlyFor('sliding', joint('Elbow (°)', 'elbow', [-170 * DEG, 170 * DEG]));
+    onlyFor('sliding', poseSlider(folder, 'Slide (mm)', [0, 1200], 1, () => state.legs[leg].slide * 1000,
+      (v) => request({ type: 'joint', leg, joint: 'slide', value: v / 1000 })));
     poseSlider(folder, 'Steer (°)', [-180, 180], 0.5, () => wrap(state.legs[leg].steer) / DEG, (v) => {
       const current = state.legs[leg].steer;
       request({ type: 'joint', leg, joint: 'steer', value: nearest(v * DEG, current) });
@@ -537,19 +565,37 @@ function buildPanel() {
       get value() { return numbers[key] * 1000; },
       set value(v: number) { apply(() => { numbers[key] = v / 1000; }); },
     };
-    folder.add(proxy, 'value', min, max, step).decimals(1).name(`${label} (mm)`);
+    return folder.add(proxy, 'value', min, max, step).decimals(1).name(`${label} (mm)`);
   };
 
   const motion = gui.addFolder('Climbing motion');
   motion.add(options, 'edit', ['None', ...Array.from({ length: design.legs }, (_, i) => `Leg ${legName(i)} wheel`), 'Hub']).name('Edit path of')
     .onChange(() => {
       hubFolder.show(options.edit === 'Hub');
-      select(options.edit === 'None' ? null : { point: 0 });
+      // Points match up between paths, so switching stays at the same moment.
+      select(options.edit === 'None' ? null : { point: selectedPoint() ?? 0 });
       drawPaths(climb);
     });
   const hubFolder = motion.addFolder('Hub point');
   addHubControls(hubFolder);
   hubFolder.hide();
+  for (const [key, label, least] of [['air', 'Points in the air', 1], ['ground', 'Points on the tread', 3]] as const) {
+    const proxy = {
+      get value() { return gaitParams[key].length; },
+      set value(n: number) {
+        if (n === gaitParams[key].length) return;
+        remember();
+        const count = { air: gaitParams.air.length, ground: gaitParams.ground.length, [key]: n };
+        Object.assign(gaitParams, withPathPoints(gaitParams, stairs, count.air, count.ground));
+        gaitChanged();
+        if (editedLeg() !== null) select({ point: 0 });
+      },
+    };
+    // Each change resamples the path, so wait for the slider to be released rather than wear it down on the way.
+    const draft = { value: proxy.value };
+    const control = motion.add(draft, 'value', least, MAX_POINTS, 1).name(label).onFinishChange((n: number) => { proxy.value = n; });
+    pointCounts.push(() => { draft.value = proxy.value; control.updateDisplay(); });
+  }
   motion.add({ undo }, 'undo').name('Undo (Ctrl+Z)');
   motion.add(options, 'secondsPerStep', 0.5, 10, 0.1).name('Seconds per step');
   const gaitSlider = <T extends object>(
@@ -583,30 +629,41 @@ function buildPanel() {
   sway.close();
 
   const limits = gui.addFolder('Joint limits (°)');
-  const limit = (joint: keyof typeof design.limits, end: 0 | 1, min: number, max: number) => {
+  const limit = (joint: LimitName, end: 0 | 1, min: number, max: number, only?: LegType) => {
+    const unit = joint === 'slide' ? 0.001 : DEG;
     const proxy = {
-      get value() { return design.limits[joint][end] / DEG; },
-      set value(v: number) { design.limits[joint][end] = v * DEG; },
+      get value() { return design.limits[joint][end] / unit; },
+      set value(v: number) { design.limits[joint][end] = v * unit; },
     };
-    limits.add(proxy, 'value', min, max, 1).decimals(0).name(`${joint} ${end ? 'max' : 'min'}`)
+    const control = limits.add(proxy, 'value', min, max, 1).decimals(0).name(`${joint} ${end ? 'max' : 'min'}${joint === 'slide' ? ' (mm)' : ''}`)
       .onChange(() => changeDesign(() => {}));
+    if (only) onlyFor(only, control);
   };
-  limit('yaw', 0, -120, 0);
-  limit('yaw', 1, 0, 120);
-  limit('hip', 0, -120, 0);
-  limit('hip', 1, 0, 180);
-  limit('knee', 0, -180, 0);
-  limit('ankle', 0, -90, 0);
-  limit('ankle', 1, 0, 180);
+  limit('yaw', 0, -170, 0);
+  limit('yaw', 1, 0, 170);
+  limit('hip', 0, -120, 0, 'folding');
+  limit('hip', 1, 0, 180, 'folding');
+  limit('knee', 0, -180, 0, 'folding');
+  limit('ankle', 0, -90, 0, 'folding');
+  limit('ankle', 1, 0, 180, 'folding');
+  limit('elbow', 0, -170, 170, 'sliding');
+  limit('elbow', 1, -170, 170, 'sliding');
+  limit('slide', 0, 60, 500, 'sliding');
+  limit('slide', 1, 200, 1200, 'sliding');
   limits.close();
 
   const size = gui.addFolder('Robot dimensions');
+  size.add(design, 'leg', { 'Folding (hip and knee)': 'folding', 'Flat arm, sliding shin': 'sliding' }).name('Leg type').onChange(() => {
+    showLegControls();
+    changeDesign(() => {});
+  });
+  onlyFor('sliding', size.add(design, 'shinTubes', 1, 5, 1).name('Shin tubes').onChange(() => changeDesign(() => {})));
   mmSlider(size, design, 'hubRadius', 'Hub radius', 40, 250, changeDesign);
   mmSlider(size, design, 'hubHeight', 'Hub height', 30, 300, changeDesign);
   mmSlider(size, design, 'hipRadius', 'Leg mount radius', 30, 250, changeDesign);
-  mmSlider(size, design, 'thigh', 'Thigh', 100, 600, changeDesign);
-  mmSlider(size, design, 'forearm', 'Forearm', 100, 600, changeDesign);
-  mmSlider(size, design, 'shin', 'Shin', 120, 600, changeDesign);
+  mmSlider(size, design, 'thigh', 'Thigh or inner arm', 100, 600, changeDesign);
+  mmSlider(size, design, 'forearm', 'Forearm or outer arm', 100, 600, changeDesign);
+  onlyFor('folding', mmSlider(size, design, 'shin', 'Shin', 120, 600, changeDesign));
   mmSlider(size, design, 'linkRadius', 'Link radius', 8, 40, changeDesign);
   mmSlider(size, design, 'shinRadius', 'Shin radius', 6, 30, changeDesign);
   mmSlider(size, design, 'wheelRadius', 'Wheel radius', 25, 120, changeDesign);
@@ -652,6 +709,7 @@ function buildPanel() {
   display.add(options, 'com').name('Centre of mass').onChange(refresh);
   display.add(options, 'clearance').name('Closest gap').onChange(refresh);
   display.close();
+  showLegControls();
 }
 
 // ---- Status panel ----
@@ -678,22 +736,20 @@ function statusRows(): [string, string][] {
 
 function climbRows(climb: ClimbAnalysis): [string, string][] {
   const bad = climb.samples.filter((s) => s.problems.length);
-  const deg = (v: number) => `${(v / DEG).toFixed(0)}°`;
-  const demand = (name: 'yaw' | 'hip' | 'knee' | 'ankle') => {
-    const { min, max, speed } = climb.joints[name];
-    return `${deg(min)} to ${deg(max)}, peak ${deg(speed)}/step`;
-  };
+  const demands = Object.entries(climb.joints).filter(([name]) => name !== 'steer').map(([name, { min, max, speed }]): [string, string] =>
+    [name[0].toUpperCase() + name.slice(1), `${showJoint(name, min)} to ${showJoint(name, max)}, peak ${showJoint(name, speed)}/step`]);
+  const hits = climb.samples.filter((c) => c.pathHits.some(Boolean)).length;
   return [
-    ...(gait.hubError > 1e-3 ? [['Hub points', `Passes ${mm(gait.hubError)} from a fixed point: a leg flips there`] as [string, string]] : []),
+    ...(gait.hubError > 1e-3 ? [['Hub points', `Passes ${mm(gait.hubError)} from a fixed point: a leg flips there, or two are fixed at the same moment`] as [string, string]] : []),
     ['Whole climb', bad.length
       ? `Impossible for ${((100 * bad.length) / climb.samples.length).toFixed(0)}%; first at step ${bad[0].t.toFixed(2)}: ${bad[0].problems[0]}`
       : 'Possible throughout'],
+    ...(hits ? [['Wheel path', `Hits the stairs or a wall for ${((100 * hits) / climb.samples.length).toFixed(0)}% (red on the path)`] as [string, string]] : []),
     ['Tightest gap', climb.closest
       ? `${mm(climb.closest.distance)} at step ${climb.closest.t.toFixed(2)}: ${climb.closest.a} to ${climb.closest.b}` : `Over ${mm(SEARCH)}`],
-    ['Yaw', demand('yaw')],
-    ['Hip', demand('hip')],
-    ['Knee', demand('knee')],
-    ['Ankle', demand('ankle')],
+    ...demands,
+    ['Legs above hub', climb.legsAbove > 0.001
+      ? `Up to ${mm(climb.legsAbove)}${Number.isFinite(climb.clearAbove) ? `; clear within ${mm(Math.max(0, climb.clearAbove))} of its axis` : ''}` : 'None'],
     ['Width used', `${mm(climb.left)} left, ${mm(-climb.right)} right of middle`],
     ['Wheel travel', `${mm(climb.wheelTravel)} per step`],
     ['Mass sway', `${climb.sway.map((v) => (v * 1000).toFixed(0)).join(' / ')} mm forward / side / up`],

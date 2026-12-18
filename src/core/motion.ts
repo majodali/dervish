@@ -61,7 +61,10 @@ function stepCount(d: RobotDesign, s: RobotState, move: Move): number {
     Math.max(1, Math.ceil(Math.max(distance / STEP_DISTANCE, ...angles.map((a) => Math.abs(a) / STEP_ANGLE))));
   switch (move.type) {
     case 'joint':
-      return steps(0, move.value - s.legs[move.leg][move.joint]);
+    {
+      const change = Math.abs(move.value - s.legs[move.leg][move.joint]);
+      return move.joint === 'slide' ? steps(change) : steps(0, change);
+    }
     case 'foot': {
       const from = footPose(d, s, move.leg);
       return steps(dist(from.point, move.foot.point), nearest(move.foot.heading, from.heading) - from.heading);

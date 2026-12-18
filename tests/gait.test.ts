@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { centreOfMass } from '../src/core/balance';
-import { analyseClimb, climbProblems } from '../src/core/climb';
-import { defaultDesign } from '../src/core/design';
-import { MAX_TURN_RATE, buildGait, defaultGait, freeHub, hubTimes, knotTimes, type GaitParams } from '../src/core/gait';
-import { ankleAngle, footPose, reachWithin, type LegJoints } from '../src/core/kinematics';
-import { DEG, dist } from '../src/core/math';
+import { analyseClimb, climbProblems, pathGap } from '../src/core/climb';
+import { defaultDesign, type RobotDesign } from '../src/core/design';
+import { MAX_TURN_RATE, buildGait, defaultGait, freeHub, hubTimes, knotTimes, linkedHubPoints, withPathPoints, type GaitParams } from '../src/core/gait';
+import { SLIDE_PER_RADIAN, ZERO_JOINTS, ankleAngle, footPose, legJoints, legPoints, limitedJoints, reachWithin, shinAbove, solvePose, type LegJoints } from '../src/core/kinematics';
+import { DEG, dist, wrap, type Vec3 } from '../src/core/math';
 import { parseSolution } from '../src/core/solution';
+import { makePreset } from '../src/core/presets';
 import { heightAt, treadCentre } from '../src/core/stairs';
 import { initCollision, makeWorld, validate } from '../src/core/validate';
 
@@ -135,11 +136,13 @@ const sketch: GaitParams = {
   ground: [[0, -0.28], [0, 0.15], [0, 0.25], [0, 0], [0, -0.25], [0, -0.28]],
   air: [[0.5, -0.3, 1.5], [1.5, -0.35, 2.5], [2.5, -0.33, 3.3]],
 };
-const JOINTS = ['yaw', 'hip', 'knee'] as const;
+const slider: RobotDesign = {
+  ...defaultDesign(), leg: 'sliding', limits: { ...defaultDesign().limits, elbow: [-20 * DEG, 150 * DEG], slide: [0.15, 0.6] },
+};
 
 describe('solving with joint limits', () => {
-  test('joints stay within their limits and never jump, even when the path is out of reach', () => {
-    const hard = buildGait(sketchDesign, world.stairs, sketch);
+  test.each([sketchDesign, slider])('$leg joints stay within their limits and never jump, even when the path is out of reach', (d) => {
+    const hard = buildGait(d, world.stairs, sketch);
     const perStep = 500;
     let previous: LegJoints[] | null = null;
     let missed = 0;
@@ -149,12 +152,10 @@ describe('solving with joint limits', () => {
       const { state, misses } = hard.pose(t);
       missed = Math.max(missed, ...misses);
       state.legs.forEach((j, leg) => {
-        const angles = { yaw: j.yaw, hip: j.hip, knee: j.knee, ankle: ankleAngle(j) };
-        for (const name of ['yaw', 'hip', 'knee', 'ankle'] as const) {
-          const [min, max] = sketchDesign.limits[name];
-          beyond = Math.max(beyond, min - angles[name], angles[name] - max);
+        for (const { value, range: [min, max] } of limitedJoints(d, j)) beyond = Math.max(beyond, min - value, value - max);
+        if (previous) {
+          for (const n of legJoints(d)) jump = Math.max(jump, Math.abs(j[n] - previous[leg][n]) / (n === 'slide' ? SLIDE_PER_RADIAN : 1));
         }
-        if (previous) for (const n of JOINTS) jump = Math.max(jump, Math.abs(j[n] - previous[leg][n]));
       });
       previous = state.legs;
     }
@@ -170,7 +171,7 @@ describe('solving with joint limits', () => {
     const { yaw, hip, knee, ankle } = d.limits;
     const steps = (a: number, b: number) => Array.from({ length: 41 }, (_, i) => a + ((b - a) * i) / 40);
     const poses = steps(...yaw).flatMap((y) => steps(...hip).flatMap((h) => steps(...knee).flatMap((k) => {
-      const j = { yaw: y, hip: h, knee: k, steer: 0 };
+      const j = { ...ZERO_JOINTS, yaw: y, hip: h, knee: k };
       return ankleAngle(j) < ankle[0] || ankleAngle(j) > ankle[1] ? [] : [j];
     })));
     // Steering doesn't move the wheel's lowest point while the body is level.
@@ -183,39 +184,194 @@ describe('solving with joint limits', () => {
   });
 });
 
+describe('sliding leg', () => {
+  const body = { p: [0, 0, 0.6] as Vec3, yaw: 0, pitch: 0, roll: 0 };
+  const point = (j: LegJoints) => footPose(slider, { body, legs: [j, j, j] }, 0).point;
+
+  test('gets as close as any allowed pose', () => {
+    const { yaw, elbow, slide } = slider.limits;
+    const steps = (a: number, b: number) => Array.from({ length: 61 }, (_, i) => a + ((b - a) * i) / 60);
+    const reached = steps(...yaw).flatMap((y) => steps(...elbow).flatMap((e) => steps(...slide).map((l) => point({ ...ZERO_JOINTS, yaw: y, elbow: e, slide: l }))));
+    for (const target of [[0.5, 0.2, 0.1], [1.2, 0, 0], [0.13, 0.02, 0.2], [-0.6, 0.2, 0], [0.3, -0.7, 0.9], [0.4, -0.3, -0.5]] as Vec3[]) {
+      const { joints, miss } = reachWithin(slider, body, 0, { point: target, heading: 0.4 }, null, Infinity);
+      expect(dist(point(joints), target)).toBeCloseTo(miss, 9);
+      expect(miss).toBeLessThanOrEqual(reached.reduce((least, p) => Math.min(least, dist(p, target)), Infinity) + 1e-9);
+    }
+  });
+
+  test('the arm stays level, the shin vertical, and both bends of the elbow reach the same place', () => {
+    const feet = [0, 1, 2].map((i) => ({ point: [0.45 * Math.cos(2.1 * i), 0.45 * Math.sin(2.1 * i), 0.1 * i] as Vec3, heading: i }));
+    const either = { ...slider, limits: { ...slider.limits, elbow: [-150 * DEG, 150 * DEG] as [number, number] } };
+    for (const elbow of [1, -1]) {
+      const s = solvePose(either, body, feet, [0, 1, 2].map(() => ({ ...ZERO_JOINTS, elbow })))!;
+      feet.forEach((f, leg) => {
+        const p = legPoints(either, s, leg);
+        expect(dist(p.foot.point, f.point)).toBeLessThan(1e-9);
+        expect(wrap(p.foot.heading - f.heading)).toBeCloseTo(0, 9);
+        expect([p.hip[2], p.knee[2], p.ankle[2]]).toEqual([0.6, 0.6, 0.6]);
+        expect(Math.hypot(p.shinTop[0] - p.axle[0], p.shinTop[1] - p.axle[1])).toBeLessThan(1e-9);
+        expect(Math.sign(s.legs[leg].elbow)).toBe(elbow);
+      });
+    }
+  });
+
+  test('stands on a flat floor with elbows bent the way their limits allow', () => {
+    for (const elbow of [[5 * DEG, 150 * DEG], [-150 * DEG, -5 * DEG]] as [number, number][]) {
+      const d: RobotDesign = { ...slider, thigh: 0.26, forearm: 0.26, limits: { ...slider.limits, elbow } };
+      const r = validate(d, world, makePreset(d, world.stairs, params, 'Flat floor')!);
+      expect(r.violations).toEqual([]);
+      expect(r.balance.support).toBe('stable');
+    }
+  });
+
+  test('shin tubes are long enough for the travel, and more of them stand less tall', () => {
+    const [least, most] = slider.limits.slide;
+    const tall = [1, 2, 3, 4].map((shinTubes) => shinAbove({ ...slider, shinTubes }, least));
+    expect(tall[0]).toBeGreaterThan(most - least);
+    for (let i = 1; i < tall.length; i++) expect(tall[i]).toBeLessThan(tall[i - 1]);
+  });
+});
+
+describe('number of path points', () => {
+  const path = (p: GaitParams) => {
+    const g = buildGait(design, world.stairs, p);
+    return Array.from({ length: 300 }, (_, i) => g.feet(i / 100)[0].point);
+  };
+  const furthest = (a: Vec3[], b: Vec3[]) => Math.max(...a.map((p, i) => dist(p, b[i])));
+
+  test('asking for the same number changes nothing', () => {
+    expect(furthest(path(params), path(withPathPoints(params, world.stairs, params.air.length, params.ground.length)))).toBeLessThan(1e-9);
+  });
+
+  test('doubling the points keeps the shape closely', () => {
+    const more = withPathPoints(params, world.stairs, 2 * params.air.length + 1, 2 * params.ground.length - 1);
+    expect(furthest(path(params), path(more))).toBeLessThan(0.02);
+    expect(parseSolution({ version: 1, design, stairs, gait: more })).not.toBeNull();
+  });
+
+  test('moving one of many points disturbs less of the path', () => {
+    const changed = (p: GaitParams, i: number) => {
+      const moved = structuredClone(p);
+      moved.air[i][1] += 0.05;
+      const [a, b] = [path(p), path(moved)];
+      return a.filter((q, k) => dist(q, b[k]) > 1e-6).length;
+    };
+    const more = withPathPoints(params, world.stairs, 7, params.ground.length);
+    expect(changed(more, 3)).toBeLessThan(0.7 * changed(params, 1));
+  });
+});
+
+describe('wheel path clearance', () => {
+  test('a verified climb has a clear path; lowering the swing makes it hit the stairs', () => {
+    const worst = (p: GaitParams) => {
+      const g = buildGait(design, world.stairs, p);
+      return Math.min(...Array.from({ length: 600 }, (_, i) => pathGap(design, world, g.feet(i / 200)[0], 0.02) ?? 1));
+    };
+    expect(worst(params)).toBeGreaterThan(0);
+    const low = structuredClone(params);
+    low.air.forEach((a) => { a[2] -= 0.8; });
+    expect(worst(low)).toBeLessThan(-0.01);
+  });
+
+  test('agrees with the full check of the robot', () => {
+    const low = structuredClone(params);
+    low.air.forEach((a) => { a[2] -= 0.8; });
+    const g = buildGait(design, world.stairs, low);
+    for (const t of times(40)) {
+      const { report } = climbProblems(design, world, g, t, 0.002);
+      const { misses } = g.pose(t);
+      g.feet(t).forEach((f, leg) => {
+        if (misses[leg] > 1e-4) return;
+        const name = `leg ${'ABC'[leg]} wheel`;
+        const full = report.violations.some((v) => v.kind === 'collision' && v.parts.length === 1 && v.parts[0] === name && v.depth! > 0.001);
+        if (full) expect(pathGap(design, world, f, 0.002) ?? 1, `${name} at ${t}`).toBeLessThan(0);
+      });
+    }
+  });
+});
+
+describe('sliding shin limits', () => {
+  test('limits that just contain the travel do not change the motion', () => {
+    const build = (slide: [number, number]) => buildGait({ ...slider, limits: { ...slider.limits, slide } }, world.stairs, params);
+    const free = build([0.02, 1.5]);
+    const used = times(60).flatMap((t) => free.pose(t).state.legs.map((j) => j.slide));
+    const snug = build([Math.min(...used) - 0.001, Math.max(...used) + 0.001]);
+    for (const t of times(60)) expect(dist(snug.pose(t).state.body.p, free.pose(t).state.body.p)).toBeLessThan(1e-9);
+  });
+});
+
 describe('fixed hub points', () => {
+  // Seven points on the tread spread the hub's points evenly through the step.
+  const spread = withPathPoints(params, world.stairs, 3, 7);
   const at = (p: GaitParams, k: number) => {
     const t = hubTimes(p)[k];
-    const { p: hub } = buildGait(sketchDesign, world.stairs, p).pose(t).state.body;
+    const { p: hub } = buildGait(design, world.stairs, p).pose(t).state.body;
     return [(hub[0] - treadCentre(world.stairs, 0)) / world.stairs.run - t, hub[1], hub[2] - world.stairs.rise * t];
   };
-  const pinned = (k: number, axis: number, value: number): GaitParams => {
-    const hub = freeHub();
-    hub[k][axis] = value;
-    return { ...sketch, hub };
+  const pinned = (...pins: [k: number, axis: number, value: number][]): GaitParams => {
+    const hub = freeHub(spread.hub.length);
+    for (const [k, axis, value] of pins) hub[k][axis] = value;
+    return { ...spread, hub };
+  };
+  /** The point closest to this far into the step. */
+  const pointNear = (phase: number) => {
+    const off = hubTimes(spread).map((t) => Math.abs((t % 1) - phase));
+    return off.indexOf(Math.min(...off));
   };
 
-  test('the hub passes through them', () => {
-    for (const [k, axis, value] of [[0, 2, 0.8], [2, 2, 0.7], [1, 0, 1.4], [3, 1, -0.05]]) {
-      expect(at(pinned(k, axis, value), k)[axis], `point ${k} axis ${axis}`).toBeCloseTo(value, 3);
+  test('there is one for each point of the wheel path, at the same time', () => {
+    const { air, ground } = knotTimes(spread);
+    expect(hubTimes(spread)).toEqual([...air, ...ground]);
+    expect(withPathPoints(sketch, world.stairs, 5, 9).hub).toHaveLength(14);
+  });
+
+  test('the hub passes through them, one at a time or several together', () => {
+    const free = hubTimes(spread).map((_, k) => at(spread, k));
+    const sets: [number, number, number][][] = [
+      [[0, 2, free[0][2] + 0.03]], [[1, 0, free[1][0] + 0.1]], [[pointNear(0.75), 1, free[pointNear(0.75)][1] + 0.03]],
+      [[0, 2, free[0][2] + 0.02], [pointNear(0.75), 2, free[pointNear(0.75)][2] - 0.02], [pointNear(0.5), 0, free[pointNear(0.5)][0] + 0.05]],
+    ];
+    for (const pins of sets) {
+      const p = pinned(...pins);
+      const { hubError } = buildGait(design, world.stairs, p);
+      for (const [k, axis, value] of pins) {
+        const error = Math.abs(at(p, k)[axis] - value) * (axis === 0 ? world.stairs.run : 1);
+        expect(error, `point ${k} axis ${axis}`).toBeLessThan(hubError + 1e-4);
+      }
+      expect(hubError, JSON.stringify(pins)).toBeLessThan(0.001);
     }
   });
 
   test('fixing a point where it already is changes nothing', () => {
-    const free = at(sketch, 2);
-    for (const axis of [0, 1, 2]) at(pinned(2, axis, free[axis]), 2).forEach((v, i) => expect(v).toBeCloseTo(free[i], 3));
+    for (const k of [0, pointNear(0.75)]) {
+      const free = at(spread, k);
+      for (const axis of [0, 1, 2]) at(pinned([k, axis, free[axis]]), k).forEach((v, i) => expect(v).toBeCloseTo(free[i], 3));
+    }
   });
 
-  test('reports a point it cannot hold because a leg flips there', () => {
-    const p = pinned(2, 1, 0.05);
-    const { hubError } = buildGait(sketchDesign, world.stairs, p);
-    expect(hubError).toBeGreaterThan(0.001);
-    expect(Math.abs(at(p, 2)[1] - 0.05)).toBeLessThan(hubError + 1e-4);
+  test('points at the same moment of the repeating motion are linked, and conflicts are reported', () => {
+    // With six points on the tread and about half of each step on two wheels, every other one coincides.
+    expect(linkedHubPoints(params, 3)).toEqual([5, 7]);
+    expect(linkedHubPoints(params, 0)).toEqual([]);
+    const hub = freeHub(9);
+    const now = at(params, 3)[2];
+    hub[3][2] = now;
+    hub[5][2] = now + 0.05;
+    expect(buildGait(design, world.stairs, { ...params, hub }).hubError).toBeGreaterThan(0.03);
   });
 
   test('fixing sideways position with three wheels down leaves two-wheel balance alone', () => {
-    const [free, fixed] = [sketch, pinned(2, 1, 0.1)].map((p) => buildGait(sketchDesign, world.stairs, p));
-    for (const t of [0.05, 0.2, 0.45]) expect(dist(free.com(t), fixed.com(t))).toBeLessThan(1e-9);
-    expect(dist(free.com(0.67), fixed.com(0.67))).toBeGreaterThan(0.01);
+    const [free, fixed] = [spread, pinned([pointNear(0.75), 1, at(spread, pointNear(0.75))[1] + 0.04])].map((p) => buildGait(design, world.stairs, p));
+    for (const t of [0, 0.05, 0.2, 0.45]) expect(dist(free.com(t), fixed.com(t))).toBeLessThan(1e-9);
+    expect(dist(free.com(0.75), fixed.com(0.75))).toBeGreaterThan(0.01);
+  });
+
+  test('changing the number of points keeps fixed ones near the same moment', () => {
+    const p = pinned([pointNear(0.75), 2, 0.8]);
+    const more = withPathPoints(p, world.stairs, 7, 13);
+    const kept = more.hub.flatMap((v, k) => (v[2] === null ? [] : [k]));
+    expect(kept).toHaveLength(1);
+    expect(more.hub[kept[0]][2]).toBeCloseTo(0.8, 9);
+    expect(Math.abs((hubTimes(more)[kept[0]] % 1) - 0.75)).toBeLessThan(0.1);
   });
 });

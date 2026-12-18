@@ -13,7 +13,10 @@ export interface Balance {
 /** Two wheels count as balanced when the centre of mass is this close to the line between them. */
 const BALANCE_TOLERANCE = 0.005;
 
-/** Links are treated as uniform rods; the fork counts as part of the wheel. */
+/**
+ * Links are treated as uniform rods; the fork counts as part of the wheel. The part of a sliding shin
+ * above the arm is ignored: being vertical, it only affects height, which balance doesn't depend on.
+ */
 export function centreOfMass(d: RobotDesign, s: RobotState): Vec3 {
   const { hub, thigh, forearm, shin, wheel } = d.mass;
   let sum = scale(s.body.p, hub);

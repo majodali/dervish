@@ -2,42 +2,56 @@ import { DEG } from './math';
 
 export type Range = [min: number, max: number];
 
+/** Which mechanism every leg uses. */
+export type LegType = 'folding' | 'sliding';
+
 /**
- * Leg layout, from the hub outwards:
+ * Folding leg, from the hub outwards:
  *   yaw   - swings the whole leg about a vertical axis at the hub rim (angle between legs)
  *   hip   - raises/lowers the thigh
  *   knee  - folds the forearm; with the hip it sets wheel height and distance from the hub
  *   ankle - NOT a motor: a levelling linkage keeps the shin parallel to the hub's axis
  *   steer - turns the wheel about the shin, unlimited rotation
- * Wheel drive is a fifth motor, but has no effect on geometry.
+ * Sliding leg: the arm stays level and the shin sets the height.
+ *   yaw   - swings the inner arm (thigh) about a vertical axis at the hub rim
+ *   elbow - swings the outer arm (forearm) about a vertical axis
+ *   slide - moves the shin up and down at the end of the arm
+ *   steer - as above
+ * Either way, wheel drive is a fifth motor, but has no effect on geometry.
  */
 export interface RobotDesign {
   legs: number;
+  leg: LegType;
   hubRadius: number;
   hubHeight: number;
   /** Distance from the robot's centre to each leg's yaw axis. */
   hipRadius: number;
   thigh: number;
   forearm: number;
-  /** Ankle joint to wheel axle. */
+  /** Folding leg: ankle joint to wheel axle. */
   shin: number;
+  /** Sliding leg: 1 = a single rod sliding through the arm; more = telescoping tubes, the outer one fixed to the arm. */
+  shinTubes: number;
   linkRadius: number;
   shinRadius: number;
   wheelRadius: number;
   wheelWidth: number;
-  limits: { yaw: Range; hip: Range; knee: Range; ankle: Range };
+  /** Radians, except slide: metres from the arm's centre line down to the axle. */
+  limits: { yaw: Range; hip: Range; knee: Range; ankle: Range; elbow: Range; slide: Range };
   /** Rough masses (kg), used only to estimate the centre of mass. */
   mass: { hub: number; thigh: number; forearm: number; shin: number; wheel: number };
 }
 
 export const defaultDesign = (): RobotDesign => ({
   legs: 3,
+  leg: 'folding',
   hubRadius: 0.12,
   hubHeight: 0.1,
   hipRadius: 0.12,
   thigh: 0.3,
   forearm: 0.3,
   shin: 0.3,
+  shinTubes: 3,
   linkRadius: 0.018,
   shinRadius: 0.014,
   wheelRadius: 0.06,
@@ -47,6 +61,8 @@ export const defaultDesign = (): RobotDesign => ({
     hip: [-75 * DEG, 120 * DEG],
     knee: [-160 * DEG, 0],
     ankle: [-30 * DEG, 150 * DEG],
+    elbow: [5 * DEG, 150 * DEG],
+    slide: [0.12, 0.7],
   },
   mass: { hub: 6, thigh: 1, forearm: 0.6, shin: 0.5, wheel: 0.8 },
 });

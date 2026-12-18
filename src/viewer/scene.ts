@@ -8,7 +8,7 @@ import type { Report } from '../core/validate';
 
 export const LEG_COLOURS = ['#2f6fde', '#e08a1e', '#2a9d62', '#9b51c9', '#c94f7c', '#4aa3a8'];
 const HUB_COLOUR = '#5a6675';
-const BAD_COLOUR = '#e02b20';
+export const BAD_COLOUR = '#e02b20';
 const POINT_PICK_PIXELS = 10;
 
 /** What the drag handles are attached to: a leg index, the body, a point of the path being edited, or nothing. */
@@ -142,12 +142,15 @@ export class SceneView {
       down = e;
       onGizmo = this.gizmo.enabled && this.gizmo.object !== undefined && this.gizmo.axis !== null;
     });
+    let lastPick: { x: number; y: number } | null = null;
     canvas.addEventListener('pointerup', (e) => {
       if (!down || e.button !== 0 || Math.hypot(e.x - down.x, e.y - down.y) > 4) return;
       if (points.length) {
-        // Clicking a selected point again picks the next one in the same place, if there is one.
+        // A click picks the nearest point. Clicking the same place again goes on to the next one there.
+        const again = lastPick !== null && Math.hypot(e.x - lastPick.x, e.y - lastPick.y) <= 4;
         const current = this.selectedPoint === null ? -1 : points.indexOf(this.selectedPoint);
-        return this.onSelect({ point: points[(current + 1) % points.length] });
+        lastPick = { x: e.x, y: e.y };
+        return this.onSelect({ point: points[again || current === 0 ? (current + 1) % points.length : 0] });
       }
       if (onGizmo) return;
       const box = canvas.getBoundingClientRect();
@@ -175,17 +178,21 @@ export class SceneView {
   }
 
   /** Curves traced through space by each wheel and the centre of mass. */
-  setPaths(paths: { points: Vec3[]; colour: string; /** Marks points to draw in red. */ bad?: boolean[] }[]) {
+  setPaths(paths: { points: Vec3[]; colour: string; /** Colours for some of the points. */ marks?: (string | null)[] }[]) {
     for (const l of this.paths.children as THREE.Line[]) {
       l.geometry.dispose();
       (l.material as THREE.Material).dispose();
     }
     this.paths.clear();
-    for (const { points, colour, bad } of paths) {
+    for (const { points, colour, marks } of paths) {
       const geometry = new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(p[0], p[1], p[2] + 0.002)));
-      const [good, red] = [new THREE.Color(colour), new THREE.Color(BAD_COLOUR)];
+      const colours = new Map<string, number[]>();
+      const rgb = (c: string) => {
+        if (!colours.has(c)) colours.set(c, new THREE.Color(c).toArray());
+        return colours.get(c)!;
+      };
       geometry.setAttribute('color', new THREE.Float32BufferAttribute(
-        points.flatMap((_, i) => (bad?.[i] ? red : good).toArray()), 3,
+        points.flatMap((_, i) => rgb(marks?.[i] ?? colour)), 3,
       ));
       this.paths.add(new THREE.Line(geometry, new THREE.LineBasicMaterial({ vertexColors: true })));
     }

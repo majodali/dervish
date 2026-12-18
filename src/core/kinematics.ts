@@ -1,4 +1,4 @@
-import type { RobotDesign } from './design';
+import type { Range, RobotDesign } from './design';
 import {
   add, cross, dot, nearest, rotFromYpr, rotate, scale, sub, unit, unrotate, type Rot, type Vec3,
 } from './math';
@@ -11,11 +11,40 @@ export interface LegJoints {
   hip: number;
   /** Forearm elevation relative to the thigh; always <= 0, so the knee points up. */
   knee: number;
-  /** Wheel heading relative to the leg's plane. Accumulates past 360 degrees. */
+  /** Sliding leg: outer arm's direction relative to the inner arm's, about the vertical. */
+  elbow: number;
+  /** Sliding leg: distance from the arm down to the axle, metres. */
+  slide: number;
+  /** Wheel heading relative to the leg's plane, or to the outer arm. Accumulates past 360 degrees. */
   steer: number;
 }
 export type JointName = keyof LegJoints;
-export const ZERO_JOINTS: LegJoints = { yaw: 0, hip: 0, knee: 0, steer: 0 };
+export const ZERO_JOINTS: LegJoints = { yaw: 0, hip: 0, knee: 0, elbow: 0, slide: 0, steer: 0 };
+
+/** Joints that move each type of leg, steering aside. */
+const POSITIONED = { folding: ['yaw', 'hip', 'knee'], sliding: ['yaw', 'elbow', 'slide'] } as const;
+export const legJoints = (d: RobotDesign) => POSITIONED[d.leg];
+
+export type LimitName = keyof RobotDesign['limits'];
+/** Every limited quantity of a leg. */
+export function limitedJoints(d: RobotDesign, j: LegJoints): { name: LimitName; value: number; range: Range; part: string }[] {
+  const { limits } = d;
+  return d.leg === 'sliding'
+    ? [
+      { name: 'yaw', value: j.yaw, range: limits.yaw, part: 'thigh' },
+      { name: 'elbow', value: j.elbow, range: limits.elbow, part: 'forearm' },
+      { name: 'slide', value: j.slide, range: limits.slide, part: 'shin' },
+    ]
+    : [
+      { name: 'yaw', value: j.yaw, range: limits.yaw, part: 'thigh' },
+      { name: 'hip', value: j.hip, range: limits.hip, part: 'thigh' },
+      { name: 'knee', value: j.knee, range: limits.knee, part: 'forearm' },
+      { name: 'ankle', value: ankleAngle(j), range: limits.ankle, part: 'shin' },
+    ];
+}
+/** A joint's position for people to read. */
+export const showJoint = (name: string, v: number) =>
+  (name === 'slide' ? `${(v * 1000).toFixed(0)} mm` : `${((v * 180) / Math.PI).toFixed(0)}°`);
 
 export interface RobotState { body: BodyPose; legs: LegJoints[] }
 
@@ -27,6 +56,8 @@ export interface LegPoints {
   hip: Vec3;
   knee: Vec3;
   ankle: Vec3;
+  /** Top of the shin: the ankle, or for a sliding leg some way above the arm. */
+  shinTop: Vec3;
   axle: Vec3;
   /** Unit vector along the wheel's axle. */
   axleDir: Vec3;
@@ -49,6 +80,24 @@ function axleToLowest(d: RobotDesign, axleDir: Vec3): Vec3 {
   return add(scale(inPlane, d.wheelRadius - edge), scale(down, edge));
 }
 
+/** Wheel axle to the top of the fork, where the shin's tube begins. */
+export const FORK_GAP = 0.004;
+export const crownHeight = (d: RobotDesign) => d.wheelRadius + FORK_GAP + d.shinRadius;
+/** Length of tube that stays inside the next one, or inside the arm. */
+const TUBE_OVERLAP = 0.04;
+
+/** Length of each tube of a telescoping shin: enough for its share of the travel. */
+export const tubeLength = (d: RobotDesign) =>
+  (d.limits.slide[1] - d.limits.slide[0]) / Math.max(1, d.shinTubes - 1) + TUBE_OVERLAP;
+
+/** How far a sliding shin sticks up above the arm's centre line. */
+export function shinAbove(d: RobotDesign, slide: number): number {
+  const [least, most] = d.limits.slide;
+  if (d.shinTubes === 1) return most - slide + TUBE_OVERLAP;
+  // Fully retracted, the outer tube reaches down to the fork.
+  return Math.max(TUBE_OVERLAP, tubeLength(d) - (least - crownHeight(d)));
+}
+
 export function legPoints(d: RobotDesign, s: RobotState, leg: number): LegPoints {
   const r = bodyRot(s.body);
   const j = s.legs[leg];
@@ -62,10 +111,14 @@ export function legPoints(d: RobotDesign, s: RobotState, leg: number): LegPoints
   ]);
 
   const hip: Vec3 = [d.hipRadius * Math.cos(mount), d.hipRadius * Math.sin(mount), 0];
-  const knee = along(hip, d.thigh, j.hip);
-  const ankle = along(knee, d.forearm, j.hip + j.knee);
-  const axle = toWorld(add(ankle, [0, 0, -d.shin]));
-  const rollAngle = a + j.steer;
+  const sliding = d.leg === 'sliding';
+  const outer = a + j.elbow;
+  const knee = along(hip, d.thigh, sliding ? 0 : j.hip);
+  const ankle: Vec3 = sliding
+    ? add(knee, [d.forearm * Math.cos(outer), d.forearm * Math.sin(outer), 0])
+    : along(knee, d.forearm, j.hip + j.knee);
+  const axle = toWorld(add(ankle, [0, 0, -(sliding ? j.slide : d.shin)]));
+  const rollAngle = (sliding ? outer : a) + j.steer;
   const axleDir = rotate(r, [-Math.sin(rollAngle), Math.cos(rollAngle), 0]);
   const rolling = cross(axleDir, [0, 0, 1]);
 
@@ -73,6 +126,7 @@ export function legPoints(d: RobotDesign, s: RobotState, leg: number): LegPoints
     hip: toWorld(hip),
     knee: toWorld(knee),
     ankle: toWorld(ankle),
+    shinTop: toWorld(sliding ? add(ankle, [0, 0, shinAbove(d, j.slide)]) : ankle),
     axle,
     axleDir,
     up: r[2],
@@ -109,6 +163,18 @@ export function reachFor(
   d: RobotDesign, body: BodyPose, leg: number, foot: FootPose, previous: LegJoints,
 ): { joints: LegJoints; shortfall: number } {
   const { mount, dx, dy, height, rollAngle } = legTarget(d, body, leg, foot);
+  if (d.leg === 'sliding') {
+    const span = Math.hypot(dx, dy);
+    const shortfall = Math.max(0, span - d.thigh - d.forearm, Math.abs(d.thigh - d.forearm) - span);
+    const [a, b] = armsTo(d, dx, dy, mount, previous.yaw);
+    // Continue from the previous pose, but never choose a bend the elbow can't make over one it can.
+    const [least, most] = d.limits.elbow;
+    const change = (arm: Arm) => Math.abs(arm[0] - previous.yaw) + Math.abs(arm[1] - previous.elbow)
+      + (arm[1] < least - 1e-9 || arm[1] > most + 1e-9 ? 100 : 0);
+    const [yaw, elbow] = change(a) <= change(b) ? a : b;
+    const steer = nearest(rollAngle - mount - yaw - elbow, previous.steer);
+    return { joints: { ...ZERO_JOINTS, yaw, elbow, slide: d.shin - height, steer }, shortfall };
+  }
   let reach = Math.hypot(dx, dy);
   let yaw = previous.yaw;
   if (reach > 1e-9) {
@@ -129,9 +195,21 @@ export function reachFor(
     - Math.atan2(d.forearm * Math.sin(knee), d.thigh + d.forearm * Math.cos(knee));
 
   return {
-    joints: { yaw, hip: nearest(hip, 0), knee, steer: nearest(rollAngle - mount - yaw, previous.steer) },
+    joints: { ...ZERO_JOINTS, yaw, hip: nearest(hip, 0), knee, steer: nearest(rollAngle - mount - yaw, previous.steer) },
     shortfall,
   };
+}
+
+type Arm = [yaw: number, elbow: number];
+
+/** The two ways a level arm can reach (dx, dy) from its yaw axis, or point at it if too far or near. */
+function armsTo(d: RobotDesign, dx: number, dy: number, mount: number, near: number): [Arm, Arm] {
+  const cosElbow = (dx ** 2 + dy ** 2 - d.thigh ** 2 - d.forearm ** 2) / (2 * d.thigh * d.forearm);
+  const bend = Math.acos(Math.max(-1, Math.min(1, cosElbow)));
+  const arm = (elbow: number): Arm => [
+    nearest(Math.atan2(dy, dx) - mount - Math.atan2(d.forearm * Math.sin(elbow), d.thigh + d.forearm * Math.cos(elbow)), near), elbow,
+  ];
+  return [arm(bend), arm(-bend)];
 }
 
 type Fold = [hip: number, knee: number];
@@ -175,6 +253,72 @@ function foldsWithin(d: RobotDesign, along: number, height: number): Fold[] {
   return folds;
 }
 
+/** Arm angles within the limits that come closest to (dx, dy), for when it can't be reached. */
+function armsWithin(d: RobotDesign, dx: number, dy: number, mount: number): Arm[] {
+  const { yaw: [y0, y1], elbow: [e0, e1] } = d.limits;
+  const [tx, ty] = [dx * Math.cos(mount) + dy * Math.sin(mount), dy * Math.cos(mount) - dx * Math.sin(mount)];
+  const arms: Arm[] = [];
+  const edge = (ideal: number, lo: number, hi: number, arm: (v: number) => Arm) => {
+    const v = nearest(ideal, (lo + hi) / 2);
+    arms.push(arm(lo), arm(hi));
+    if (v > lo && v < hi) arms.push(arm(v));
+  };
+  for (const yaw of [y0, y1]) {
+    edge(Math.atan2(ty - d.thigh * Math.sin(yaw), tx - d.thigh * Math.cos(yaw)) - yaw, e0, e1, (elbow) => [yaw, elbow]);
+  }
+  for (const elbow of e0 < 0 && e1 > 0 ? [e0, 0, e1] : [e0, e1]) {
+    const bend = Math.atan2(d.forearm * Math.sin(elbow), d.thigh + d.forearm * Math.cos(elbow));
+    edge(Math.atan2(ty, tx) - bend, y0, y1, (yaw) => [yaw, elbow]);
+  }
+  return arms;
+}
+
+/** Sliding this far counts as turning one radian, for the speed cap. */
+export const SLIDE_PER_RADIAN = 0.2;
+
+/** `reachWithin` for a sliding leg. */
+function slideWithin(
+  d: RobotDesign, { mount, dx, dy, height, rollAngle }: ReturnType<typeof legTarget>, previous: LegJoints | null, maxTurn: number,
+): { joints: LegJoints; miss: number } {
+  const { yaw: [y0, y1], elbow: [e0, e1], slide: [s0, s1] } = d.limits;
+  const wanted = d.shin - height;
+  const missAt = (yaw: number, elbow: number, slide: number) => Math.hypot(
+    d.thigh * Math.cos(mount + yaw) + d.forearm * Math.cos(mount + yaw + elbow) - dx,
+    d.thigh * Math.sin(mount + yaw) + d.forearm * Math.sin(mount + yaw + elbow) - dy,
+    slide - wanted,
+  );
+  const turnTo = (yaw: number, elbow: number, slide: number) => (previous
+    ? Math.max(Math.abs(yaw - previous.yaw), Math.abs(elbow - previous.elbow), Math.abs(slide - previous.slide) / SLIDE_PER_RADIAN) : 0);
+
+  let slide = Math.max(s0, Math.min(s1, wanted));
+  const arms = armsTo(d, dx, dy, mount, (y0 + y1) / 2)
+    .filter(([y, e]) => y >= y0 && y <= y1 && e >= e0 && e <= e1 && missAt(y, e, wanted) < 1e-9);
+  if (!arms.some(([y, e]) => turnTo(y, e, previous?.slide ?? 0) <= maxTurn)) {
+    arms.push(...armsWithin(d, dx, dy, mount));
+    if (previous) arms.push([previous.yaw, previous.elbow]);
+  }
+  let best = arms[0];
+  let bestScore = Infinity;
+  for (const [y, e] of arms) {
+    const score = missAt(y, e, slide) + SWING_COST * Math.max(0, turnTo(y, e, previous?.slide ?? 0) - maxTurn);
+    if (score < bestScore) [best, bestScore] = [[y, e], score];
+  }
+  let [yaw, elbow] = best;
+  if (previous) {
+    // The slide and the arm move independently, so each is held back only by its own speed.
+    const turn = turnTo(yaw, elbow, previous.slide);
+    const f = turn > maxTurn ? maxTurn / turn : 1;
+    yaw = previous.yaw + (yaw - previous.yaw) * f;
+    elbow = previous.elbow + (elbow - previous.elbow) * f;
+    const most = maxTurn * SLIDE_PER_RADIAN;
+    slide = Math.max(previous.slide - most, Math.min(previous.slide + most, slide));
+  }
+  return {
+    joints: { ...ZERO_JOINTS, yaw, elbow, slide, steer: nearest(rollAngle - mount - yaw - elbow, previous?.steer ?? 0) },
+    miss: missAt(yaw, elbow, slide),
+  };
+}
+
 /** Metres of miss a leg accepts rather than swing one radian further than it has time for. */
 const SWING_COST = 0.05;
 
@@ -186,7 +330,9 @@ const SWING_COST = 0.05;
 export function reachWithin(
   d: RobotDesign, body: BodyPose, leg: number, foot: FootPose, previous: LegJoints | null, maxTurn: number,
 ): { joints: LegJoints; miss: number } {
-  const { mount, dx, dy, height, rollAngle } = legTarget(d, body, leg, foot);
+  const target = legTarget(d, body, leg, foot);
+  if (d.leg === 'sliding') return slideWithin(d, target, previous, maxTurn);
+  const { mount, dx, dy, height, rollAngle } = target;
   const [y0, y1] = d.limits.yaw;
   const missAt = (yaw: number, hip: number, knee: number) => {
     const out = d.thigh * Math.cos(hip) + d.forearm * Math.cos(hip + knee);
@@ -210,7 +356,7 @@ export function reachWithin(
     const along = dx * Math.cos(mount + yaw) + dy * Math.sin(mount + yaw);
     for (const [hip, knee] of foldsWithin(d, along, height)) {
       const score = missAt(yaw, hip, knee) + SWING_COST * Math.max(0, turnTo(yaw, hip, knee) - maxTurn);
-      if (score < bestScore) [best, bestScore] = [{ yaw, hip, knee, steer: 0 }, score];
+      if (score < bestScore) [best, bestScore] = [{ ...ZERO_JOINTS, yaw, hip, knee }, score];
     }
     if (bestScore < 1e-9) break;
   }
@@ -225,7 +371,7 @@ export function reachWithin(
     knee = previous.knee + (knee - previous.knee) * f;
   }
   return {
-    joints: { yaw, hip, knee, steer: nearest(rollAngle - mount - yaw, previous?.steer ?? 0) },
+    joints: { ...ZERO_JOINTS, yaw, hip, knee, steer: nearest(rollAngle - mount - yaw, previous?.steer ?? 0) },
     miss: missAt(yaw, hip, knee),
   };
 }

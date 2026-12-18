@@ -18,14 +18,21 @@ export function makePreset(d: RobotDesign, stairs: StairSpec, gait: GaitParams, 
     const { state, misses } = buildGait(d, stairs, gait).pose(t);
     return misses.some((m) => m > MISS_TOLERANCE) ? null : state;
   }
-  // Forearms vertical and thighs level, as far as that gives a sensible stance width.
-  const spread = Math.max(0.25, d.hipRadius + d.thigh * 0.8);
-  const thighRise = Math.sqrt(Math.max(0, d.thigh ** 2 - (spread - d.hipRadius) ** 2));
-  const height = d.wheelRadius + d.shin + d.forearm - thighRise;
-  const feet = Array.from({ length: d.legs }, (_, i) => {
+  const spot = (spread: number) => Array.from({ length: d.legs }, (_, i) => {
     const a = (2 * Math.PI * i) / d.legs;
     const point: Vec3 = [FLOOR_X + spread * Math.cos(a), spread * Math.sin(a), 0];
     return { point, heading: 0 };
   });
-  return solvePose(d, { p: [FLOOR_X, 0, height], yaw: 0, pitch: 0, roll: 0 }, feet);
+  const stand = (spread: number, height: number) =>
+    solvePose(d, { p: [FLOOR_X, 0, height], yaw: 0, pitch: 0, roll: 0 }, spot(spread));
+  if (d.leg === 'sliding') {
+    // Elbows at a right angle or tighter, for a sensible stance width, and shins halfway.
+    const reach = Math.min(Math.hypot(d.thigh, d.forearm), Math.max(0.3 - d.hipRadius, Math.abs(d.thigh - d.forearm) + 0.02));
+    return stand(d.hipRadius + reach, d.wheelRadius + (d.limits.slide[0] + d.limits.slide[1]) / 2);
+  }
+  // Forearms vertical and thighs level, as far as that gives a sensible stance width.
+  const spread = Math.max(0.25, d.hipRadius + d.thigh * 0.8);
+  const thighRise = Math.sqrt(Math.max(0, d.thigh ** 2 - (spread - d.hipRadius) ** 2));
+  const height = d.wheelRadius + d.shin + d.forearm - thighRise;
+  return stand(spread, height);
 }

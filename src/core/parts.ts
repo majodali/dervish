@@ -1,5 +1,5 @@
 import { legName, type RobotDesign } from './design';
-import { bodyRot, legPoints, type RobotState } from './kinematics';
+import { FORK_GAP, bodyRot, crownHeight, legPoints, tubeLength, type RobotState } from './kinematics';
 import { add, dist, lerp3, rotWithY, scale, sub, type Frame, type Vec3 } from './math';
 
 /** Solids are used both for collision checks and for drawing, so what you see is what is checked. */
@@ -29,7 +29,8 @@ export function capsuleBetween(a: Vec3, b: Vec3, radius: number): Solid {
 }
 
 const FORK_RADIUS = 0.007;
-const FORK_GAP = 0.004;
+/** How much thicker a telescoping shin's outer tube is than its inner one. */
+const TUBE_WALL = 0.004;
 
 export function robotParts(d: RobotDesign, s: RobotState): Part[] {
   const r = bodyRot(s.body);
@@ -45,11 +46,14 @@ export function robotParts(d: RobotDesign, s: RobotState): Part[] {
       parts.push({ name: `leg ${legName(leg)} ${link}`, link, leg, ...solid });
 
     // The shin stops above the wheel; a single-sided fork carries the axle.
-    const crown = add(pt.axle, scale(pt.up, d.wheelRadius + FORK_GAP + d.shinRadius));
+    const crown = add(pt.axle, scale(pt.up, crownHeight(d)));
     const side = scale(pt.axleDir, d.wheelWidth / 2 + FORK_GAP + FORK_RADIUS);
     push('thigh', capsuleBetween(pt.hip, pt.knee, d.linkRadius));
     push('forearm', capsuleBetween(pt.knee, pt.ankle, d.linkRadius));
-    push('shin', capsuleBetween(pt.ankle, crown, d.shinRadius));
+    push('shin', capsuleBetween(pt.shinTop, crown, d.shinRadius));
+    if (d.leg === 'sliding' && d.shinTubes > 1) {
+      push('shin', capsuleBetween(pt.shinTop, add(pt.shinTop, scale(pt.up, -tubeLength(d))), d.shinRadius + TUBE_WALL));
+    }
     push('fork', capsuleBetween(crown, add(crown, side), FORK_RADIUS));
     push('fork', capsuleBetween(add(crown, side), add(pt.axle, side), FORK_RADIUS));
     push('wheel', {

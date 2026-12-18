@@ -56,6 +56,13 @@ describe('solutions', () => {
     expect(isSolution(store.list()[0].solution)).toBe(true);
   });
 
+  test('four hub points from an earlier version are carried over', () => {
+    const old = { ...make(), gait: { ...defaultGait(), hub: [[null, null, 0.8], [null, null, null], [1.3, null, null], [null, null, null]] } };
+    const { hub } = parseSolution(JSON.parse(JSON.stringify(old)))!.gait;
+    expect(hub).toHaveLength(9);
+    expect(hub.flatMap((p) => p.filter((v) => v !== null)).sort()).toEqual([0.8, 1.3]);
+  });
+
   test('deleting keeps a copy in the trash', () => {
     store.save('Mine', make(), null);
     store.remove('Mine', make());

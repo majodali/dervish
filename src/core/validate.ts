@@ -1,8 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { balance, centreOfMass, type Balance } from './balance';
-import { legName, type Range, type RobotDesign } from './design';
-import { ankleAngle, footPose, type RobotState } from './kinematics';
-import { DEG, dist, toQuat, type Vec3 } from './math';
+import { legName, type RobotDesign } from './design';
+import { footPose, limitedJoints, showJoint, type RobotState } from './kinematics';
+import { dist, dot, sub, toQuat, type Vec3 } from './math';
 import { mayCollide, robotParts, type Part, type Shape, type Solid } from './parts';
 import { buildStairs, heightAt, type Obstacle, type StairSpec } from './stairs';
 
@@ -68,14 +68,38 @@ const boundingRadius = (s: Shape) =>
     : s.type === 'capsule' ? s.half + s.radius
     : s.radius;
 
+/** Allowance for rounding in the bounds below. */
+const BOUND_SLACK = 0.0005;
+
 const xyz = (v: Vec3) => ({ x: v[0], y: v[1], z: v[2] });
 
-/** Cheap lower bound on the distance between two solids. */
-function lowerBound(a: Solid, b: Solid): number {
-  if (b.shape.type !== 'box') return dist(a.frame.p, b.frame.p) - boundingRadius(a.shape) - boundingRadius(b.shape);
-  const half = b.shape.half; // every box in this project is axis-aligned
-  const outside = a.frame.p.map((v, i) => Math.max(0, Math.abs(v - b.frame.p[i]) - half[i]));
-  return Math.hypot(...outside) - boundingRadius(a.shape);
+/** Distance between the centre lines of two capsules. */
+function axisGap(a: Solid, b: Solid): number {
+  const [ha, hb] = [(a.shape as { half: number }).half, (b.shape as { half: number }).half];
+  const [u, v] = [a.frame.r[1], b.frame.r[1]];
+  const w = sub(a.frame.p, b.frame.p);
+  const clamp = (x: number, most: number) => Math.max(-most, Math.min(most, x));
+  const [uv, uw, vw] = [dot(u, v), dot(u, w), dot(v, w)];
+  const spread = 1 - uv * uv;
+  // Closest points of the two lines, then pulled back onto the segments one after the other.
+  let s = spread < 1e-9 ? 0 : clamp((uv * vw - uw) / spread, ha);
+  const t = clamp(vw + s * uv, hb);
+  s = clamp(t * uv - uw, ha);
+  return Math.hypot(w[0] + s * u[0] - t * v[0], w[1] + s * u[1] - t * v[1], w[2] + s * u[2] - t * v[2]);
+}
+
+/** Cheap lower bound on the distance between two solids, so most pairs need no exact query. */
+export function lowerBound(a: Solid, b: Solid): number {
+  if (b.shape.type !== 'box') {
+    if (a.shape.type === 'capsule' && b.shape.type === 'capsule') return axisGap(a, b) - a.shape.radius - b.shape.radius - BOUND_SLACK;
+    return dist(a.frame.p, b.frame.p) - boundingRadius(a.shape) - boundingRadius(b.shape);
+  }
+  // Every box in this project is axis-aligned, so compare it with the box that just holds the other solid.
+  const { half } = b.shape;
+  const { shape, frame: { p, r } } = a;
+  const reach = (i: number) => (shape.type === 'capsule' ? Math.abs(r[1][i]) * shape.half + shape.radius : boundingRadius(shape));
+  const outside = (i: number) => Math.max(0, Math.abs(p[i] - b.frame.p[i]) - half[i] - reach(i));
+  return Math.hypot(outside(0), outside(1), outside(2)) - BOUND_SLACK;
 }
 
 export interface Contact {
@@ -105,19 +129,14 @@ export function contact(a: Solid, b: Solid, within: number): Contact | null {
 function limitViolations(d: RobotDesign, s: RobotState): Violation[] {
   const out: Violation[] = [];
   s.legs.forEach((j, leg) => {
-    const check = (joint: string, value: number, [min, max]: Range, part: string) => {
-      if (value >= min - 1e-9 && value <= max + 1e-9) return;
-      const limit = value < min ? min : max;
+    for (const { name, value, range: [min, max], part } of limitedJoints(d, j)) {
+      if (value >= min - 1e-9 && value <= max + 1e-9) continue;
       out.push({
         kind: 'limit',
-        message: `Leg ${legName(leg)} ${joint} at ${(value / DEG).toFixed(0)}° (limit ${(limit / DEG).toFixed(0)}°)`,
+        message: `Leg ${legName(leg)} ${name} at ${showJoint(name, value)} (limit ${showJoint(name, value < min ? min : max)})`,
         parts: [`leg ${legName(leg)} ${part}`],
       });
-    };
-    check('yaw', j.yaw, d.limits.yaw, 'thigh');
-    check('hip', j.hip, d.limits.hip, 'thigh');
-    check('knee', j.knee, d.limits.knee, 'forearm');
-    check('ankle', ankleAngle(j), d.limits.ankle, 'shin');
+    }
   });
   return out;
 }
