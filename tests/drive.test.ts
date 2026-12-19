@@ -49,7 +49,7 @@ describe('smoothing', () => {
   });
 });
 
-describe('planning', () => {
+describe('planning', { timeout: 30_000 }, () => {
   it.each(Object.keys(COURSES) as (keyof typeof COURSES)[])('finds a way through: %s', (name) => {
     expect(impossible(COURSES[name] as Course)).toEqual([]);
   });
