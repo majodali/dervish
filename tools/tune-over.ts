@@ -1,7 +1,7 @@
 /**
  * Tunes the strides for stepping over something: three footholds before it and three after.
  *
- *   npm run tune-over -- --depth=0.1 --out=over.json [--from=over.json] [--run=0.229] [--height=0.12] [--seed=1] [--evals=20000] [--sigma=0.04]
+ *   npm run tune-over -- --depth=0.1 --out=over.json [--from=over.json] [--run=0.229] [--height=0.12] [--seed=1] [--evals=20000] [--sigma=0.04] [--samples=48]
  *
  * Starts from the strides for steps, or from an earlier result for something less deep, whose robot and steps must be
  * those in src/core/strides.json.
@@ -63,21 +63,25 @@ function apply(x: number[]) {
 }
 
 const GAP = 0.014;
+/** Metres sideways for each metre forward. */
+const SLOPES = [0, 1, -1];
 const JOINT_MARGIN = 6 * DEG;
 /** Fastest joints may move without a penalty, per step. */
 const BRISK = { yaw: 500 * DEG, elbow: 550 * DEG, slide: 2.2, steer: 1800 * DEG };
 
 function cost(x: number[], perStep: number, report?: (worst: Record<string, number>) => void): number {
   apply(x);
-  const poses = planOver(set, height, perStep, GAP);
   const worst: Record<string, number> = {};
   let sum = 0;
+  // Drifting sideways turns the wheels, so cross at an angle both ways too.
+  const runs = SLOPES.map((slope) => planOver(set, height, perStep, slope, GAP));
+  const count = runs.reduce((total, poses) => total + poses.length, 0);
   const note = (key: string, lack: number) => {
     if (lack <= 0) return;
     worst[key] = Math.max(worst[key] ?? 0, lack);
-    sum += lack / poses.length;
+    sum += lack / count;
   };
-  poses.forEach(({ state, feet, gap }, i) => {
+  for (const poses of runs) poses.forEach(({ state, feet, gap }, i) => {
     if (gap !== null) note('gap', 1 - gap / GAP);
     const down = feet.filter((f) => f.planted);
     for (const f of down) note('on the box', (over.depth / 2 + d.wheelWidth / 2 - Math.abs(f.point[0] + 2)) / 0.02);
@@ -103,9 +107,10 @@ function cost(x: number[], perStep: number, report?: (worst: Record<string, numb
   return Object.values(worst).reduce((total, v) => total + (v * v) / (1 + v / 10), 0) + 20 * sum + 10 * outside;
 }
 
-const COARSE = 24;
+/** Poses checked per step. With too few, the search learns to hide fast moves and collisions between them. */
+const SAMPLES = number('samples', 48);
 const random = mulberry32(number('seed', 1));
-const best = minimise((x) => cost(x, COARSE), variables.map((v) => clamp01((v.get() - v.min) / (v.max - v.min))), {
+const best = minimise((x) => cost(x, SAMPLES), variables.map((v) => clamp01((v.get() - v.min) / (v.max - v.min))), {
   sigma: number('sigma', 0.04), evaluations: number('evals', 20000), random, population: 22,
 });
 const round = (v: unknown): unknown => (typeof v === 'number' ? +v.toFixed(4) : Array.isArray(v) ? v.map(round)
@@ -114,8 +119,9 @@ apply(best.x);
 over.strides = over.strides.map((g) => round(g) as GaitParams);
 set.over = over;
 let lack = {};
-cost(best.x, 60, (w) => { lack = round(w) as object; });
+cost(best.x, 100, (w) => { lack = round(w) as object; });
 /** Lower things leave the same motion lower, so check those too. */
-const bad = [0.005, 0.05, height, 0.15].flatMap((h) => planOver(set, h, 200).filter((p) => p.problems.length).map((p) => `${h} m high: ${p.problems[0]}`));
+const bad = [0.005, 0.05, height, 0.15].flatMap((h) => [0, 0.5, -0.5, 1, -1, 1.5, -1.5].flatMap((slope) =>
+  planOver(set, h, 200, slope).filter((p) => p.problems.length).map((p) => `${h} m high, slope ${slope}: ${p.problems[0]}`)));
 writeFileSync(out, `${JSON.stringify({ depth: over.depth, run, strides: over.strides })}\n`);
 console.log(`depth ${over.depth} run ${run}: cost ${best.cost.toFixed(3)} lack ${JSON.stringify(lack)}\n  ${bad.length ? `NOT VALID: ${bad.length} poses, ${[...new Set(bad)].slice(0, 4).join('; ')}` : 'VALID'}`);

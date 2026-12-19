@@ -151,6 +151,18 @@ export function standsOn(o: Obstacle, lowest: Vec3, c: Contact): boolean {
   return Math.abs(x) <= hx && Math.abs(y) <= hy && Math.abs(z - hz) <= PLANTED_TOLERANCE;
 }
 
+/**
+ * How far above a tread, floor or box a wheel's lowest point is, if that is too little to matter and it is over the
+ * surface; otherwise null. Then nothing else of the wheel can touch the solid, so this is the exact distance, which
+ * a query against a large solid sometimes gets wrong.
+ */
+function restsOn(o: Obstacle, lowest: Vec3): number | null {
+  if ((o.kind !== 'tread' && o.kind !== 'floor' && o.kind !== 'box') || o.shape.type !== 'box') return null;
+  const [x, y, z] = unrotate(o.frame.r, sub(lowest, o.frame.p));
+  const [hx, hy, hz] = o.shape.half;
+  return Math.abs(x) <= hx && Math.abs(y) <= hy && Math.abs(z - hz) <= PLANTED_TOLERANCE ? z - hz : null;
+}
+
 // ---- Checks ----
 
 function limitViolations(d: RobotDesign, s: RobotState): Violation[] {
@@ -199,6 +211,12 @@ export function validate(d: RobotDesign, world: World, s: RobotState, search = S
       if (c) record(a, b, c, [a, b]);
     }
     for (const o of world.obstacles) {
+      const rests = a.link === 'wheel' ? restsOn(o, feet[a.leg]) : null;
+      if (rests !== null) {
+        wheels[a.leg].planted = true;
+        if (rests < -SINK_TOLERANCE) violations.push({ kind: 'collision', message: `${a.name} hits ${o.name}`, depth: -rests, parts: [a.name] });
+        continue;
+      }
       const c = contact(a, o, search);
       if (!c) continue;
       const restingOn = a.link === 'wheel' && standsOn(o, feet[a.leg], c);

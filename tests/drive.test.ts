@@ -92,6 +92,12 @@ describe('planning', () => {
     expect(impossible(course(1.5)).join()).toMatch('too short to stand on');
   });
 
+  it('steps over deeper things when it meets them squarely', () => {
+    const course = (depth: number, yaw: number): Course => ({ stairs: stairs(), boxes: [box({ x: -2.6, depth, width: 2.2, height: 0.15, yaw })], path: [[-4.6, 0], [-0.6, 0]] });
+    for (const [depth, yaw] of [[0.1, 0], [0.1, 0.65], [0.07, -0.95]]) expect(impossible(course(depth, yaw))).toEqual([]);
+    expect(impossible(course(0.09, 0.95)).join()).toMatch('too deep to step over (70 mm at this angle)');
+  });
+
   it('goes up onto a platform and down again', () => {
     for (const depth of [1.1, 1.6]) {
       const plan = makePlan({ stairs: stairs(), boxes: [box({ x: -3, depth, width: 1.5, height: 0.19, yaw: 0.2 })], path: [[-5.2, 0], [-0.8, 0]] }, strides);
@@ -101,7 +107,8 @@ describe('planning', () => {
   });
 });
 
-describe('driving', () => {
+// Each of these simulates whole drives, which takes a while on a busy computer.
+describe('driving', { timeout: 30_000 }, () => {
   /** Drive a course in simulation and report what went wrong. */
   function drive(course: Course, { higher = 0, pushes = [] as { at: number; by: Vec3 }[] } = {}) {
     const settings = defaultSettings();

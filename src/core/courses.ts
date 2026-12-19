@@ -21,7 +21,7 @@ export const COURSES = {
   'Steep stairs: 7¾" by 9"': { stairs: steep, boxes: [], path: [[-2, 0], [top(steep) + 2, 0]] },
   'Shallow stairs: 6" by 12"': { stairs: shallow, boxes: [], path: [[-2, 0.5], [top(shallow) + 2, 0]] },
   'Gentle steps: 4½" by 14"': { stairs: gentle, boxes: [], path: [[-2, 0.3], [top(gentle) + 2, -0.3]] },
-  'Over a door sill': { stairs: usual, boxes: [{ x: -2, y: 0, depth: 0.05, width: 1, height: 0.04, yaw: 0 }], path: [[-3.6, -0.3], [-0.6, 0.2]] },
+  'Over a door sill': { stairs: usual, boxes: [{ x: -2, y: 0, depth: 0.06, width: 1, height: 0.04, yaw: 0 }], path: [[-3.6, -0.3], [-0.6, 0.2]] },
   'Over something at an angle': { stairs: usual, boxes: [{ x: -2, y: 0, depth: 0.05, width: 1.2, height: 0.1, yaw: 0.45 }], path: [[-3.6, 0], [-0.6, 0.4]] },
   'Over a low platform': { stairs: usual, boxes: [{ x: -2.6, y: 0, depth: 1.4, width: 1.4, height: 0.15, yaw: 0.2 }], path: [[-4.8, 0.1], [-0.6, -0.1]] },
   'Around the house': {

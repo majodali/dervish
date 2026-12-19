@@ -80,10 +80,15 @@ const USUAL_RUN = 0.28;
  */
 const PLATFORM_DEPTH = 1.1;
 const PLATFORM_WIDTH = 0.8;
+/** Obstacles at least this far apart have room to finish one pirouette, roll, and begin the next. */
+const ROOM_TO_ROLL = 1.5;
 /** Shortest roll between two pirouettes, for the legs to change places. */
 const SHORTEST_ROLL = 0.2;
 /** Furthest from square to cross anything. */
 const MOST_OBLIQUE = 65 * DEG;
+/** Further from square than this, wheels stand at more of an angle to what they step over, so it may only be this share as deep. */
+const OBLIQUE = 40 * DEG;
+const OBLIQUE_SHARE = 0.7;
 /** Distance over which the legs move between rolling and stepping. */
 const GATHER = 0.5;
 
@@ -166,29 +171,41 @@ function footholds(c: Crossing, set: StrideSet, problems: string[]): { holds: Fo
   const [least, most] = strideRange(set.steps);
   /** Where footholds can start on a level, given that it begins or ends at x. */
   const clearOf = (x: number, side: 1 | -1) => (c.ridges.some((r) => r.at === x) ? x + (side * set.over.depth) / 2 : x);
+  /** However many footholds bring their spacing closest to the usual, staying in range if possible. */
+  const divide = (length: number, usual: number) => {
+    const off = (run: number) => Math.abs(run - usual) + 100 * Math.max(0, least - 1e-6 - run, run - most - 1e-6);
+    const run = Array.from({ length: 24 }, (_, i) => length / (i + 1)).reduce((a, b) => (off(b) < off(a) ? b : a));
+    return { count: Math.round(length / run), run, fits: run >= least - 1e-6 && run <= most + 1e-6 };
+  };
   const finite = c.levels.slice(1, -1).map((level) => {
     const [from, to] = [clearOf(level.from, 1), clearOf(level.to, -1)];
-    const usual = c.ridges.some((r) => r.at === level.from || r.at === level.to) ? set.over.run : USUAL_RUN;
     const length = to - from;
-    // However many footholds bring their spacing closest to the usual, staying in range if possible.
-    const runs = Array.from({ length: 12 }, (_, i) => length / (i + 1));
-    const off = (run: number) => Math.abs(run - usual) + 100 * Math.max(0, least - 1e-6 - run, run - most - 1e-6);
-    const run = runs.reduce((a, b) => (off(b) < off(a) ? b : a));
-    if (run < least - 1e-6 || run > most + 1e-6) problems.push(`A level stretch ${mm(length)} deep doesn't divide into footholds of ${mm(least)} to ${mm(most)}`);
-    return { level, from, count: Math.round(length / run), run };
+    // Next to something to step over, three footholds have the spacing its strides were made for, if there is room.
+    const beside = [level.from, level.to].map((x) => (c.ridges.some((r) => r.at === x) ? 3 : 0));
+    const rest = divide(length - (beside[0] + beside[1]) * set.over.run, USUAL_RUN);
+    if (beside[0] + beside[1] && rest.run > 0 && rest.fits) {
+      const runs = [...Array<number>(beside[0]).fill(set.over.run), ...Array<number>(rest.count).fill(rest.run), ...Array<number>(beside[1]).fill(set.over.run)];
+      return { level, from, runs };
+    }
+    const even = divide(length, beside[0] + beside[1] ? set.over.run : USUAL_RUN);
+    if (!even.fits) problems.push(`A level stretch ${mm(length)} deep doesn't divide into footholds of ${mm(least)} to ${mm(most)}`);
+    return { level, from, runs: Array<number>(even.count).fill(even.run) };
   });
   const make = (level: Level, x: number, run: number): Foothold => ({ x, level, stride: strideFor(set.steps, run) });
   // The end levels go on for ever; this many footholds is more than any leg needs.
   const ENDS = 9;
-  const end = (level: Level, x: number, side: 1 | -1, next?: { run: number }) => {
-    const run = c.ridges.some((r) => r.at === x) ? set.over.run : next?.run ?? USUAL_RUN;
+  const end = (level: Level, x: number, side: 1 | -1, next?: number) => {
+    const run = c.ridges.some((r) => r.at === x) ? set.over.run : next ?? USUAL_RUN;
     return Array.from({ length: ENDS }, (_, i) => make(level, clearOf(x, side) + side * (i + 0.5) * run, run));
   };
   const top = c.levels[c.levels.length - 1];
   const holds = [
-    ...end(c.levels[0], c.levels[0].to, -1, finite[0]).reverse(),
-    ...finite.flatMap((f) => Array.from({ length: f.count }, (_, i) => make(f.level, f.from + (i + 0.5) * f.run, f.run))),
-    ...end(top, top.from, 1, finite[finite.length - 1]),
+    ...end(c.levels[0], c.levels[0].to, -1, finite[0]?.runs[0]).reverse(),
+    ...finite.flatMap(({ level, from, runs }) => {
+      let x = from;
+      return runs.map((run) => make(level, (x += run) - run / 2, run));
+    }),
+    ...end(top, top.from, 1, finite[finite.length - 1]?.runs.at(-1)),
   ];
   // Beside something to step over, use the strides made for it.
   for (const { at } of c.ridges) {
@@ -449,12 +466,15 @@ function setHeadings(drafts: Draft[]) {
  * Which way to step over a box: square to one of its sides. The side the path meets most squarely is best, unless
  * the robot could only cross the other way, as with a long thin thing on the floor met at a shallow angle.
  */
-function acrossBox(b: Box, way: number, set: StrideSet): { yaw: number; depth: number } {
+function acrossBox(b: Box, way: number, set: StrideSet): { yaw: number; depth: number; most: number } {
   const options = [0, 1, 2, 3].map((k) => {
     const yaw = b.yaw + k * (Math.PI / 2);
-    return { yaw, depth: k % 2 ? b.width : b.depth, angle: Math.abs(wrap(way - yaw)) };
+    const angle = Math.abs(wrap(way - yaw));
+    return { yaw, depth: k % 2 ? b.width : b.depth, angle, most: set.over.depth * (angle > OBLIQUE ? OBLIQUE_SHARE : 1) + 1e-9 };
   }).filter((o) => o.angle < MOST_OBLIQUE).sort((p, q) => p.angle - q.angle);
-  return options.find((o) => o.depth <= set.over.depth) ?? options[0];
+  const thin = Math.min(b.depth, b.width) < PLATFORM_WIDTH;
+  // If nothing fits, say why for the likeliest way: over its short side, unless it's big enough to stand on.
+  return options.find((o) => o.depth <= o.most) ?? (thin ? options.reduce((p, q) => (q.depth < p.depth ? q : p)) : options[0]);
 }
 
 /** Up onto a box or down off it, through the side the path crosses between two points. Null, with a reason, if it can't be done. */
@@ -500,16 +520,16 @@ function findCrossings(course: Course, path: Vec2[], set: StrideSet, problems: s
     const at = from.indexOf(Math.min(...from));
     const [p, q] = [path[Math.max(0, at - 1)], path[Math.min(path.length - 1, at + 1)]];
     const way = Math.atan2(q[1] - p[1], q[0] - p[0]);
-    const { yaw, depth } = acrossBox(b, way, set);
+    const { yaw, depth, most } = acrossBox(b, way, set);
     const z = groundAt(stairs, b.x, b.y);
-    if (depth > set.over.depth) {
+    if (depth > most) {
       const name = `Box ${index + 1}`;
       const inside = path.map((p) => {
         const [u, v] = inBox(b, ...p);
         return Math.abs(u) <= b.depth / 2 && Math.abs(v) <= b.width / 2;
       });
       if (b.height > TALLEST) problems.push(`${name} is ${mm(b.height)} high; the robot can step up ${mm(TALLEST)}`);
-      else if (depth < PLATFORM_DEPTH) problems.push(`${name} is ${mm(depth)} deep: too deep to step over (${mm(set.over.depth)}) and too short to stand on (${mm(PLATFORM_DEPTH)}); go round`);
+      else if (depth < PLATFORM_DEPTH) problems.push(`${name} is ${mm(depth)} deep: too deep to step over (${mm(most)}${most < set.over.depth ? ' at this angle' : ''}) and too short to stand on (${mm(PLATFORM_DEPTH)}); go round`);
       else if (Math.min(b.depth, b.width) < PLATFORM_WIDTH) problems.push(`${name} is only ${mm(Math.min(b.depth, b.width))} wide, too narrow to stand on (${mm(PLATFORM_WIDTH)}); go round`);
       else if (!inside.includes(true)) problems.push(`The path passes too close to box ${index + 1}; go over it, or further round`);
       else if (inside[0] || inside[inside.length - 1]) problems.push(`The path must start and end off box ${index + 1}`);
@@ -538,7 +558,7 @@ function findCrossings(course: Course, path: Vec2[], set: StrideSet, problems: s
   for (const f of found) {
     const group = groups[groups.length - 1];
     const last = group?.[group.length - 1];
-    if (last && !(f.platform && last.platform && f.box === last.box) && (f.at - last.at) * ROLL_STEP < last.half + f.half + 1.9) group.push(f);
+    if (last && !(f.platform && last.platform && f.box === last.box) && (f.at - last.at) * ROLL_STEP < last.half + f.half + ROOM_TO_ROLL) group.push(f);
     else groups.push([f]);
   }
   return groups.map((group) => {
@@ -586,8 +606,8 @@ function solve(d: RobotDesign, drafts: Draft[], world: World, window = 30, searc
   return poses;
 }
 
-/** Stepping over something on a clear floor, for tuning the strides that do it. */
-export function planOver(set: StrideSet, height: number, perStep: number, search?: number): PlanPose[] {
+/** Stepping over something on a clear floor, for tuning the strides that do it. `slope` is how far it drifts to the side for each metre forward. */
+export function planOver(set: StrideSet, height: number, perStep: number, slope = 0, search?: number): PlanPose[] {
   const course: Course = { stairs: defaultStairs(), boxes: [{ x: -2, y: 0, depth: set.over.depth, width: 3, height, yaw: 0 }], path: [] };
   const crossing: Crossing = {
     origin: [-2, 0], yaw: 0, direction: 1, ridges: [], hasStairs: false,
@@ -595,7 +615,12 @@ export function planOver(set: StrideSet, height: number, perStep: number, search
   };
   addBox(crossing, course, 0, set);
   const drafts = pirouette(set.design, crossing, set, [], perStep);
-  for (const { body, feet } of drafts) for (const p of [body.p, ...feet.map((f) => f.point)]) p[0] -= 2;
+  for (const { s, body, feet } of drafts) {
+    for (const p of [body.p, ...feet.map((f) => f.point)]) {
+      p[0] -= 2;
+      p[1] += slope * s;
+    }
+  }
   const world = makeCourse(course);
   // The stairs are out of reach, so there's no need to check against them.
   world.obstacles = world.obstacles.filter((o) => o.kind === 'floor' || o.kind === 'box');

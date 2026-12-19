@@ -79,8 +79,8 @@ How it works:
 3. **Robot** (`robot-sim.ts`). A stand-in for the real thing: motors respond with a delay and have top speeds, wheels roll only
    where they point, and the body goes where the wheels take it. There is no weight or momentum.
 
-What it can't do yet, and says so in the panel: step over anything deeper than the strides allow (`over.depth` in
-`strides.json`), get onto a platform shorter than 1.1 m, cross obstacles close together at different angles, or handle
+What it can't do yet, and says so in the panel: step over anything more than 100 mm deep (70 mm when met more than
+40° off square), get onto a platform shorter than 1.1 m, cross obstacles close together at different angles, or handle
 anything lying on the stairs. Steps must all be the same size.
 
 The driver sees only `Senses` and returns only `Commands`, so a trained model can replace it, and a vision system can
