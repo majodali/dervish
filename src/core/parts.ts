@@ -54,6 +54,11 @@ export function robotParts(d: RobotDesign, s: RobotState): Part[] {
     if (d.leg === 'sliding' && d.shinTubes > 1) {
       push('shin', capsuleBetween(pt.shinTop, add(pt.shinTop, scale(pt.up, -tubeLength(d))), d.shinRadius + TUBE_WALL));
     }
+    if (d.leg === 'sliding') {
+      const upright = (p: Vec3, radius: number): Solid => ({ shape: { type: 'cylinder', half: d.housingHeight / 2, radius }, frame: { p, r: rotWithY(pt.up) } });
+      if (d.elbowRadius) push('forearm', upright(pt.knee, d.elbowRadius));
+      if (d.carriageRadius) push('shin', upright(pt.ankle, d.carriageRadius));
+    }
     push('fork', capsuleBetween(crown, add(crown, side), FORK_RADIUS));
     push('fork', capsuleBetween(add(crown, side), add(pt.axle, side), FORK_RADIUS));
     push('wheel', {

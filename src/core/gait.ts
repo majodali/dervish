@@ -20,6 +20,8 @@ import { centreOfMass } from './balance';
 import type { RobotDesign } from './design';
 import { footPose, legJoints, reachWithin, type BodyPose, type FootPose, type LegJoints, type RobotState } from './kinematics';
 import { DEG, add, dist, lerp, nearest, scale, wrap, type Vec3 } from './math';
+import { massHeight, misses, paces, shiftsFor, type Miss } from './momentum';
+import type { MotorLimits } from './motors';
 import { treadCentre, type StairSpec } from './stairs';
 
 export type Vec2 = [number, number];
@@ -208,6 +210,8 @@ export interface Gait {
   pose: (t: number) => GaitPose;
   /** Furthest the hub is shifted to balance, metres. */
   balanceShift: () => number;
+  /** Given motors: seconds per step, and the furthest it is off balance when moving at that pace, metres. */
+  moving: () => { seconds: number; off: number; /** Seconds between moments evenly spread through a step. */ gaps: number[] };
 }
 export interface GaitPose {
   state: RobotState;
@@ -229,7 +233,11 @@ export function legCycle(leg: number, t: number): { fromTread: number; phase: nu
   return { fromTread: 3 * cycle - leg, phase: t + leg - 3 * cycle };
 }
 
-export function buildGait(d: RobotDesign, stairs: StairSpec, g: GaitParams): Gait {
+/**
+ * Without `motors`, balance is that of a robot standing still. With them, the climb is as quick as they allow, and the
+ * hub shifts to suit that.
+ */
+export function buildGait(d: RobotDesign, stairs: StairSpec, g: GaitParams, motors?: MotorLimits): Gait {
   if (d.legs !== 3) throw new Error('The pirouette gait needs three legs');
   const { run, rise } = stairs;
   const wheel = wheelCycle(g, run, rise);
@@ -263,6 +271,18 @@ export function buildGait(d: RobotDesign, stairs: StairSpec, g: GaitParams): Gai
     return [x, y];
   };
 
+  /** The shift at each moment of `track`, once it has been worked out for a moving robot. */
+  let shifts: Vec2[] | null = null;
+  const shiftAt = (phase: number): Vec2 => {
+    const at = (i: number) => shifts![((i % TRACK) + TRACK) % TRACK];
+    const i = Math.floor(phase * TRACK);
+    const f = phase * TRACK - i;
+    return [0, 1].map((k) => {
+      const [p, a, b, q] = [at(i - 1)[k], at(i)[k], at(i + 1)[k], at(i + 2)[k]];
+      return hermite(f, a, (b - p) / 2, b, (q - a) / 2);
+    }) as Vec2;
+  };
+
   /**
    * Solve one moment. Without `previous`, each leg takes the best pose however far away it is.
    * Legs given in `held` keep those joint angles.
@@ -282,6 +302,7 @@ export function buildGait(d: RobotDesign, stairs: StairSpec, g: GaitParams): Gai
       return { state: { body, legs: solved.map((s) => s.joints) }, misses: solved.map((s) => s.miss), shift };
     };
     const phase = withinStep(t);
+    if (shifts) return solve(shiftAt(phase));
     if (!g.balance) return solve([0, 0]);
     if (phase > g.swing) return solve(onThree(phase));
 
@@ -373,8 +394,36 @@ export function buildGait(d: RobotDesign, stairs: StairSpec, g: GaitParams): Gai
     }
   };
 
+  let pace = { seconds: 0, off: 0, gaps: [] as number[] };
+  /** Shift the hub so that the robot stays balanced at full speed. */
+  const solveMoving = (limits: MotorLimits): GaitPose[] => {
+    let poses = solveTrack();
+    shifts = poses.map((p) => p.shift);
+    for (let round = 0; ; round++) {
+      const gaps = paces(d, poses.map((p) => p.state), limits, Array<number>(TRACK).fill(run / TRACK / 0.5), true);
+      // Three steps on end, for the sake of the middle one.
+      const around = Array.from({ length: 3 * TRACK + 1 }, (_, i) => ({ step: Math.min(2, Math.floor(i / TRACK)), i: i - TRACK * Math.min(2, Math.floor(i / TRACK)) }));
+      const times = [0];
+      for (let i = 0; i < 3 * TRACK; i++) times.push(times[i] + gaps[i % TRACK]);
+      const moments = around.map(({ step, i }) => ({
+        state: later(poses[i], step - 1).state,
+        down: feet(step - 1 + i / TRACK).flatMap((f, leg) => (f.planted ? [leg] : [])),
+      }));
+      const one = misses(d, moments, times, TRACK, 2 * TRACK).slice(TRACK, 2 * TRACK);
+      pace = { seconds: times[TRACK], off: Math.max(...one.map((m) => (m ? Math.abs(m.by) : 0))), gaps };
+      if (round === 3) return poses;
+      const off: Miss[] = around.map((_, i) => one[i % TRACK]);
+      const heights = moments.slice(0, TRACK).map((m) => massHeight(d, m));
+      const more = shiftsFor(off, times, around.map((_, i) => heights[i % TRACK])).slice(TRACK, 2 * TRACK + 1);
+      const now: Vec2[] = shifts;
+      shifts = now.map((v, i) => [v[0] + more[i % TRACK][0], v[1] + more[i % TRACK][1]]);
+      poses = solveTrack();
+    }
+  };
+  const findTrack = () => (motors && g.balance ? solveMoving(motors) : solveTrack());
+
   const pose: Gait['pose'] = (t) => {
-    track ??= solveTrack();
+    track ??= findTrack();
     const step = Math.floor(t);
     const phase = t - step;
     const i = Math.floor(phase * TRACK + 1e-6);
@@ -393,6 +442,10 @@ export function buildGait(d: RobotDesign, stairs: StairSpec, g: GaitParams): Gai
     return later(settle(phase, a, MAX_TURN_RATE * since, held), step);
   };
 
-  const balanceShift = () => Math.max(...(track ??= solveTrack()).map((p) => Math.hypot(...p.shift)));
-  return { length: stairs.risers - 2, feet, hubPath, pose, balanceShift };
+  const moving = () => {
+    track ??= findTrack();
+    return pace;
+  };
+  const balanceShift = () => Math.max(...(track ??= findTrack()).map((p) => Math.hypot(...p.shift)));
+  return { length: stairs.risers - 2, feet, hubPath, pose, balanceShift, moving };
 }

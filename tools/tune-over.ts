@@ -7,7 +7,6 @@
  * those in src/core/strides.json.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { balance, centreOfMass } from '../src/core/balance';
 import type { GaitParams } from '../src/core/gait';
 import { footPose, limitedJoints } from '../src/core/kinematics';
 import { DEG, wrap } from '../src/core/math';
@@ -81,12 +80,11 @@ function cost(x: number[], perStep: number, report?: (worst: Record<string, numb
     worst[key] = Math.max(worst[key] ?? 0, lack);
     sum += lack / count;
   };
-  for (const poses of runs) poses.forEach(({ state, feet, gap }, i) => {
+  for (const poses of runs) poses.forEach(({ state, feet, gap, off }, i) => {
     if (gap !== null) note('gap', 1 - gap / GAP);
     const down = feet.filter((f) => f.planted);
     for (const f of down) note('on the box', (over.depth / 2 + d.wheelWidth / 2 - Math.abs(f.point[0] + 2)) / 0.02);
-    const { support, offset } = balance(centreOfMass(d, state), down.map((f) => f.point));
-    if (support === 'tipping') note('balance', 1 + offset / 0.02);
+    if (off > 0.003) note('balance', off / 0.01);
     state.legs.forEach((j, leg) => {
       const at = footPose(d, state, leg).point;
       const miss = Math.hypot(...at.map((v, k) => v - feet[leg].point[k]));

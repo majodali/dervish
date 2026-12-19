@@ -1,0 +1,3 @@
+== one, 0.9144 m wide, run 0.254: 1 of 4 possible; costs 0.01 0.26 3.83 18.02
+   0.013 {"h":0.117,"arm":0.154,"swing":0.321,"worst":{},"fastest":377,"torque":1.452,"reach":0.271,"yaw":[-35,71]}
+   0.255 {"h":0.063,"arm":0.156,"swing":0.541,"worst":{"off its tread":0.05,"balance":0.1},"fastest":499,"torque":1.462,"reach":0.219,"yaw":[-63,90]}

@@ -15,19 +15,29 @@
  *     --yaw-max=100     change the yaw limit, degrees each way
  *     --air=5 --ground=9  describe the wheel path by this many points
  *     --run=0.28        tune for this tread depth, metres
+ *     --carriage=0.8 --elbow-mass=0.5 --thigh-mass=0.5 --forearm-mass=0.4  masses, kg
  *     --same-robot      change only the motion: dimensions, limits and the two-wheel share stay as they are
  *     --flush           treat the space under each nosing as solid, so the motion also suits lower steps
  *     --rise=0.1 --stand=0.229 --ridge=0.1  tune for this rise, keeping wheels to the middle `stand` metres of each
  *                       tread, with a ridge this high between treads
+ *     --housing=0.03    room for bearings and motors: radius of a cylinder at the elbow and around the shin, metres
+ *     --hip-min=0.05 --hub-rim=0.045  least radius of the leg mounts, and how far the hub reaches beyond them, metres
+ *     --level           keep the hub rising steadily, as the planner does
+ *     --effort=6        arm torque to stay under, N m; also keeps wheels pressing, gripping and able to balance the robot
+ *     --pace=1          prefer quick climbing (cost per second per step, at the speeds the driver allows its motors)
+ *     --gap=0.015       clearance to aim for, metres
  *     --seed=1 --evals=20000
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { balance, centreOfMass } from '../src/core/balance';
+import { centreOfMass } from '../src/core/balance';
 import { aboveHub, climbProblems, pathGap } from '../src/core/climb';
+import { footing } from '../src/core/balancer';
 import { defaultDesign, type RobotDesign } from '../src/core/design';
 import { MISS_TOLERANCE, buildGait, defaultGait, hubOffset, hubTimes, withPathPoints, type GaitParams, type HubPoint, type Vec2 } from '../src/core/gait';
+import { loadsAt, weight } from '../src/core/dynamics';
 import { SLIDE_PER_RADIAN, crownHeight, legJoints, limitedJoints } from '../src/core/kinematics';
 import { DEG, IDENTITY, wrap, type Vec3 } from '../src/core/math';
+import { defaultSettings } from '../src/core/motors';
 import { parseSolution, type Solution } from '../src/core/solution';
 import { defaultStairs } from '../src/core/stairs';
 import { initCollision, makeWorld, validate } from '../src/core/validate';
@@ -83,11 +93,18 @@ const d: RobotDesign = saved ? saved.design : defaultDesign();
 if (arg('leg')) d.leg = arg('leg') as RobotDesign['leg'];
 const sliding = d.leg === 'sliding';
 d.shinTubes = number('tubes', d.shinTubes);
+d.elbowRadius = number('housing', d.elbowRadius);
+d.carriageRadius = number('housing', d.carriageRadius);
+const { motors } = defaultSettings();
+d.mass = {
+  ...d.mass, carriage: number('carriage', d.mass.carriage), elbow: number('elbow-mass', d.mass.elbow),
+  thigh: number('thigh-mass', d.mass.thigh), forearm: number('forearm-mass', d.mass.forearm),
+};
 if (number('elbow', 1) < 0) d.limits.elbow = [-d.limits.elbow[1], -d.limits.elbow[0]];
 /** A sliding shin's travel is whatever the climb needs, so search without limits and measure it. */
 const SLIDE_FREE: RobotDesign['limits']['slide'] = [0.02, 1.5];
 /** The axle can't come closer to the arm than this: wheel, fork, and a little shin. */
-const SLIDE_LEAST = crownHeight(d) + d.linkRadius + 0.01;
+const SLIDE_LEAST = crownHeight(d) + Math.max(d.linkRadius, d.carriageRadius ? d.housingHeight / 2 : 0) + 0.01;
 const SLIDE_SPARE = 0.01;
 const rough = saved ? saved.gait : defaultGait();
 /** How far from the middle of a tread a wheel may stand. */
@@ -132,7 +149,10 @@ g.air.forEach((p, i) => {
  * direction. That keeps the hub's motion smooth, with the same freedom however many points it has.
  */
 const hubWave = [0, 1, 2].map(() => [0, 0, 0, 0]);
-for (const wave of hubWave) wave.forEach((_, i) => vary(wave, i, i < 2 ? -0.15 : -0.06, i < 2 ? 0.15 : 0.06));
+/** The planner keeps the hub rising steadily, so a search for its strides should too. */
+const level = process.argv.includes('--level');
+if (level) for (const p of g.hub) p[2] = 0;
+for (const wave of level ? hubWave.slice(0, 2) : hubWave) wave.forEach((_, i) => vary(wave, i, i < 2 ? -0.15 : -0.06, i < 2 ? 0.15 : 0.06));
 const hubStart = structuredClone(g);
 /** The hub's path before the search, at any moment of the step. */
 const hubBefore = [0, 1, 2].map((axis) => hubOffset(hubStart, axis));
@@ -140,7 +160,7 @@ vary(g, 'turn', 2.2, 6);
 vary(g, 'turnSin', -0.8, 0.8);
 vary(g, 'turnCos', -0.8, 0.8);
 if (process.argv.includes('--dims')) {
-  vary(d, 'hipRadius', 0.04, 0.16);
+  vary(d, 'hipRadius', number('hip-min', 0.04), 0.16);
   vary(d, 'thigh', sliding ? 0.08 : 0.15, 0.6);
   vary(d, 'forearm', sliding ? 0.1 : 0.2, 0.7);
   if (!sliding) vary(d, 'shin', 0.15, 0.5);
@@ -149,7 +169,7 @@ if (process.argv.includes('--dims')) {
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 function apply(x: number[]) {
   variables.forEach((v, i) => v.set(v.min + (v.max - v.min) * clamp01(x[i])));
-  if (!sameRobot) d.hubRadius = Math.max(0.08, d.hipRadius);
+  if (!sameRobot) d.hubRadius = Math.max(0.08, d.hipRadius + number('hub-rim', 0));
   g.hub = hubTimes(g).map((t) => hubWave.map(([s1, c1, s2, c2], axis) => {
     const a = 2 * Math.PI * t;
     const wave = s1 * Math.sin(a) + c1 * Math.cos(a) + s2 * Math.sin(2 * a) + c2 * Math.cos(2 * a);
@@ -165,14 +185,14 @@ const COLLISION_EVERY = from ? 1 : 3;
 /** Points checked along one wheel's three-step path. */
 const PATH_SAMPLES = 240;
 const JOINT_MARGIN = 8 * DEG;
-const GAP_MARGIN = 0.015;
+const GAP_MARGIN = number('gap', 0.015);
 
 /** 0 when every margin is met; worst cases dominate. Also prefers gentle joint motion. */
 function cost(x: number[], report?: (line: string) => void): number {
   apply(x);
   const fitShin = sliding && !sameRobot;
   if (fitShin) d.limits.slide = SLIDE_FREE;
-  const gait = buildGait(d, stairs, g);
+  const gait = buildGait(d, stairs, g, motors);
   if (fitShin) {
     const used = Array.from({ length: SAMPLES + 1 }, (_, i) => gait.pose(2 + i / SAMPLES).state.legs.map((j) => j.slide)).flat();
     // The motion stays the same within these limits; they set the length of the shin's tubes.
@@ -186,6 +206,7 @@ function cost(x: number[], report?: (line: string) => void): number {
   const moving = [...legJoints(d), 'steer'] as const;
   const peak: Record<string, number> = Object.fromEntries(moving.map((name) => [name, 0]));
   let height = 0;
+  const { seconds, off, gaps } = gait.moving();
   const states = [];
   for (let i = 0; i <= SAMPLES; i++) {
     const { state, misses } = gait.pose(2 + i / SAMPLES);
@@ -217,12 +238,24 @@ function cost(x: number[], report?: (line: string) => void): number {
   note('steer speed', (peak.steer / DEG - 1500) / 1000);
 
   // Whether it would topple needs no collision check.
-  const path = states.map((state, i) => {
-    const com = centreOfMass(d, state);
-    const { support, offset } = balance(com, gait.feet(2 + i / SAMPLES).filter((f) => f.planted).map((f) => f.point));
-    if (support === 'tipping') note('balance', 1 + offset / 0.01);
-    return com;
-  });
+  if (off > 0.003) note('balance', off / 0.003);
+  const strong = number('effort', 0);
+  if (strong) {
+    for (let i = 0; i < SAMPLES; i++) {
+      const trio = [i ? states[i - 1] : gait.pose(2 - 1 / SAMPLES).state, states[i], states[i + 1]];
+      const feet = gait.feet(2 + i / SAMPLES);
+      const down = feet.flatMap((f, leg) => (f.planted ? [leg] : []));
+      const loads = loadsAt(d, trio, [gaps[(i + SAMPLES - 1) % SAMPLES], gaps[i]], down);
+      for (const leg of loads.legs) note('arm load', (Math.max(Math.abs(leg.yaw), Math.abs(leg.elbow)) / strong - 1) * 2);
+      note('grip', (loads.grip - 0.4) / 0.2);
+      if (down.length !== 2) continue;
+      // A wheel that hardly presses is soon off the ground, and the robot can't balance on one.
+      for (const leg of down) note('light wheel', (0.18 - loads.legs[leg].ground[2] / weight(d)) / 0.06);
+      const { leverage } = footing(d, states[i], down.map((leg) => feet[leg].point), down.map((leg) => feet[leg].heading));
+      note('leverage', (0.5 - Math.abs(leverage[0]) - Math.abs(leverage[1])) / 0.2);
+    }
+  }
+  const path = states.map((state) => centreOfMass(d, state));
   /** Departure from steady straight-line travel, peak to peak: forward, sideways, up. */
   const swayOf = (points: Vec3[]) => [0, 1, 2].map((axis) => {
     const off = points.map((p, i) => p[axis] - [stairs.run, 0, stairs.rise][axis] * (i / SAMPLES));
@@ -239,7 +272,7 @@ function cost(x: number[], report?: (line: string) => void): number {
   const speed = legJoints(d).reduce((sum, name) => sum + (name === 'slide' ? peak.slide / SLIDE_PER_RADIAN : peak[name]), 0) / (3 * 360 * DEG);
   const vertical = sliding ? d.limits.slide[1] - d.limits.slide[0] : d.shin;
   const preference = 0.02 * speed ** 2 + swayWeight * Math.hypot(...sway) + hubSwayWeight * Math.hypot(...hubSway)
-    + compact * (d.thigh + d.forearm + vertical) + above * height + 10 * outside;
+    + compact * (d.thigh + d.forearm + vertical) + number('pace', 0) * seconds + above * height + 10 * outside;
 
   // Leave the slow collision checks until the legs roughly reach.
   const reachable = total() <= 12;
@@ -263,6 +296,7 @@ function cost(x: number[], report?: (line: string) => void): number {
     const round = (o: object) => JSON.stringify(o, (_, v) => (typeof v === 'number' ? +v.toFixed(2) : v));
     report(`lack (0 = full margin, >1 = impossible): ${round(worst)}`);
     report(`peak joint speeds, deg/step: ${Object.entries(peak).map(([k, v]) => (k === 'slide' ? `slide ${(v * 1000).toFixed(0)} mm` : `${k} ${(v / DEG).toFixed(0)}`)).join(', ')}`);
+    report(`quickest step: ${seconds.toFixed(2)} s`);
     report(`sway, mm (forward / side / up): mass ${sway.map((v) => Math.round(v * 1000)).join(' / ')}, hub ${hubSway.map((v) => Math.round(v * 1000)).join(' / ')}`);
     report(`legs, mm: hip radius ${Math.round(d.hipRadius * 1000)}, ${[d.thigh, d.forearm, vertical].map((v) => Math.round(v * 1000)).join(' + ')}${sliding ? ` travel (${d.limits.slide.map((v) => Math.round(v * 1000)).join(' to ')})` : ''}; up to ${Math.round(height * 1000)} above the hub, two-wheel share ${g.swing.toFixed(2)}`);
     if (Object.keys(hits).length) report(`overlaps, mm: ${JSON.stringify(hits)}`);
@@ -298,13 +332,15 @@ const gait: GaitParams = {
 for (const key of ['hubRadius', 'hipRadius', 'thigh', 'forearm', 'shin'] as const) d[key] = tidy(d[key]);
 d.limits.slide = d.limits.slide.map(tidy) as RobotDesign['limits']['slide'];
 // The search samples one step sparsely; check the whole climb finely before believing it.
-const finalGait = buildGait(d, stairs, gait);
+const finalGait = buildGait(d, stairs, gait, motors);
 const FINE = 400;
 const bad: string[] = [];
 for (let i = 0; i <= finalGait.length * FINE; i++) {
-  const r = climbProblems(d, world, finalGait, i / FINE, 0.002);
-  if (r.problems.length) bad.push(`step ${(i / FINE).toFixed(3)}: ${r.problems[0]}`);
+  // Its check on balance is for standing still.
+  const problems = climbProblems(d, world, finalGait, i / FINE, 0.002).problems.filter((p) => !p.startsWith('Centre of mass'));
+  if (problems.length) bad.push(`step ${(i / FINE).toFixed(3)}: ${problems[0]}`);
 }
+if (finalGait.moving().off > 0.003) bad.push('it would topple');
 console.log(bad.length
   ? `  NOT VALID: ${((100 * bad.length) / (finalGait.length * FINE)).toFixed(1)}% of the climb is impossible; ${bad[0]}`
   : `  VALID: checked at ${FINE} points per step`);

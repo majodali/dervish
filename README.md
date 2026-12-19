@@ -1,8 +1,12 @@
 # Dervish
 
 A geometry workbench for wheeled-leg robots that climb stairs by pirouetting. It checks whether a
-design can physically get into a pose (reach, joint limits, collisions, wheel contact, balance).
-It does not simulate physics.
+design can physically get into a pose (reach, joint limits, collisions, wheel contact, balance), and a simulator in which
+a robot with weight and momentum drives itself along a path.
+
+**[Where things stand](docs/status.md)**: decisions, unfinished work and next steps.
+
+What comes next: [a physical prototype](docs/prototype.md) and [training a driver](docs/training.md).
 
 ## Run
 
@@ -65,6 +69,8 @@ stairs and boxes by itself. Choose a course, press *Go*, and push it around.
 
 - Grey line and points: the path asked for. Dark line: the hub's planned path, blue where it steps and red where it can't.
 - Click a point of the path, or the handle above a box, and drag the arrows to change the course. It plans again each time.
+- *Weight and momentum* makes the robot able to topple. It then often gets up or down the stairs, but not dependably. Untick it
+  for a robot that can't fall.
 - *Steps really higher by* makes the stairs differ from what the robot sees. It feels for each step, and adjusts.
 
 How it works:
@@ -73,20 +79,24 @@ How it works:
    in the way, the terrain is cut into footholds and the robot pirouettes across them. Its motion is blended from tuned
    strides (`strides.json`), one for each distance between footholds. They work for any rise up to the one they were tuned
    at, because the arms are level and the shins vertical. Drifting sideways changes only the wheels' headings, so stairs can
-   be climbed at an angle. The path is moved only where walls or tread ends are in the way, and the whole plan is checked.
+   be climbed at an angle. `momentum.ts` shifts the hub so that the robot's own momentum keeps it balanced on two wheels, and so
+   that both press on the ground. The path is moved only where walls or tread ends are in the way, and the whole plan is checked.
 2. **Drive** (`driver.ts`). 120 times a second, it compares what the robot senses with the plan and sets each motor's speed.
-   It slows down for fast joints, bends and errors, and waits until a wheel has found the ground.
-3. **Robot** (`robot-sim.ts`). A stand-in for the real thing: motors respond with a delay and have top speeds, wheels roll only
-   where they point, and the body goes where the wheels take it. There is no weight or momentum.
+   It slows down for fast joints, bends and errors, and waits until a wheel has found the ground. With weight, it keeps
+   its pace while on two wheels, and `balancer.ts` keeps it up by rolling the wheels under it, as a hand does with a broom.
+3. **Robot.** With weight (`physics-sim.ts`), it is simulated by the Rapier physics engine: motors have limited strength, wheels
+   can slip or lift, and the robot can fall. Joints are not stopped at their limits, and parts of the robot pass through each
+   other. Without weight (`robot-sim.ts`), motors respond with a delay and have top speeds, wheels roll only where they point,
+   and the body goes where the wheels take it.
 
 What it can't do yet, and says so in the panel: step over anything more than 100 mm deep (70 mm when met more than
-40° off square), get onto a platform shorter than 1.1 m, cross obstacles close together at different angles, or handle
+40° off square), get onto a platform shorter than 1.2 m, cross obstacles close together at different angles, or handle
 anything lying on the stairs. Steps must all be the same size.
 
 The driver sees only `Senses` and returns only `Commands`, so a trained model can replace it, and a vision system can
 supply the `Course`.
 
-To make strides for a different robot, tune a climb for each tread depth (`npm run tune -- --same-robot --flush --run=0.28 ...`),
+To make strides for a different robot, tune a climb for each tread depth (`npm run tune -- --same-robot --flush --level --effort=6 --run=0.28 ...`),
 collect them with `npm run strides -- folder`, then tune stepping over things with `npm run tune-over` and collect again.
 
 ## Solutions
@@ -138,7 +148,10 @@ are telescoping tubes, the outer one fixed to the arm. Tube lengths follow from 
   - `climb.ts` checks and sums up a whole climb
   - `course.ts`, `courses.ts` floors, stairs, boxes and paths to drive
   - `strides.ts`, `plan.ts`, `smooth.ts` the planner
-  - `driver.ts` the controller, `robot-sim.ts` the robot it is tried on
+  - `dynamics.ts`, `momentum.ts` forces on a moving robot, and the hub shifts that keep it balanced
+  - `driver.ts`, `balancer.ts` the controller; `physics-sim.ts` and `robot-sim.ts` the robots it is tried on, with and
+    without weight
+  - `motors.ts` speed and strength of the motors
 - `src/viewer`: Three.js scene, control panel and timeline. `drive.ts` is the driving page.
 - `tools`: the search, and collecting its results into strides.
 
@@ -146,7 +159,8 @@ are telescoping tubes, the outer one fixed to the arm. Tube lengths follow from 
 
 - Distances are accurate to about 0.1 mm. Wheels may sink 0.5 mm before it counts as a collision.
 - The centre of mass uses rough masses, editable in the panel.
-- Motors, the levelling linkage and cables have no volume yet.
+- There is room for motors at the elbows and shins (`elbowRadius`, `carriageRadius`). The levelling linkage and cables have no
+  volume yet.
 - Directly connected links are not checked against each other; joint limits cover that.
 - Planted wheels steer along their path, so they never slip sideways; turning on the spot is allowed.
 - Balance is static: speeds and accelerations are ignored.

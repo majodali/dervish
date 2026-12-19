@@ -54,9 +54,9 @@ function fill(defaults: object, value: object): object {
 export function parseSolution(value: unknown): Solution | null {
   const { gait, design } = (value ?? {}) as Partial<Solution>;
   if (!gait || typeof gait !== 'object' || !design || typeof design !== 'object') return null;
-  const { leg, shinTubes, limits: { elbow, slide } } = defaultDesign();
+  const { leg, shinTubes, elbowRadius, carriageRadius, housingHeight, limits: { elbow, slide }, mass } = defaultDesign();
   const upgraded = {
-    ...(value as object), gait, design: fill({ leg, shinTubes, limits: { elbow, slide } }, design),
+    ...(value as object), gait, design: fill({ leg, shinTubes, elbowRadius, carriageRadius, housingHeight, limits: { elbow, slide }, mass: { elbow: mass.elbow, carriage: mass.carriage } }, design),
   };
   return isSolution(upgraded) ? upgraded : null;
 }

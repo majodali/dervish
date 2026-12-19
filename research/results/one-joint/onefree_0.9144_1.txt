@@ -1,0 +1,3 @@
+== onefree, 0.9144 m wide, run 0.254: 1 of 3 possible; costs 0.02 6.88 97.94
+   0.017 {"h":0.051,"arm":0.193,"swing":0.316,"worst":{},"fastest":480,"torque":2.246,"reach":0.244,"yaw":[-89,39]}
+   6.883 {"h":0.05,"arm":0.24,"swing":0.304,"worst":{"off its tread":2.1,"legs touch":0.45,"balance":0.25},"fastest":489,"torque":2.193,"reach":0.29,"yaw":[-100,9]}

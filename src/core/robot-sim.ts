@@ -6,9 +6,10 @@
  */
 import { makeCourse, type Course } from './course';
 import type { RobotDesign } from './design';
-import type { Commands, MotorLimits, Senses } from './driver';
+import type { Commands, Senses } from './driver';
 import { footPose, reachWithin, type LegJoints, type RobotState } from './kinematics';
 import type { Vec3 } from './math';
+import type { MotorLimits } from './motors';
 import type { World } from './validate';
 
 /** Time motors take to get most of the way to a new speed, seconds. */
@@ -30,7 +31,7 @@ export class RobotSim {
   }
 
   senses(): Senses {
-    return { body: this.state.body, legs: this.state.legs, touching: [...this.touching], velocity: this.velocity };
+    return { body: this.state.body, legs: this.state.legs, touching: [...this.touching], velocity: this.velocity, tipping: [0, 0] };
   }
 
   /** Height of the ground under a wheel. */

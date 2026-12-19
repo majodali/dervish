@@ -18,16 +18,16 @@ const BALANCE_TOLERANCE = 0.005;
  * above the arm is ignored: being vertical, it only affects height, which balance doesn't depend on.
  */
 export function centreOfMass(d: RobotDesign, s: RobotState): Vec3 {
-  const { hub, thigh, forearm, shin, wheel } = d.mass;
+  const { hub, thigh, forearm, shin, wheel, elbow, carriage } = d.mass;
   let sum = scale(s.body.p, hub);
   for (let leg = 0; leg < d.legs; leg++) {
     const p = legPoints(d, s, leg);
     sum = add(sum, scale(p.hip, thigh / 2));
-    sum = add(sum, scale(p.knee, (thigh + forearm) / 2));
-    sum = add(sum, scale(p.ankle, (forearm + shin) / 2));
+    sum = add(sum, scale(p.knee, (thigh + forearm) / 2 + elbow));
+    sum = add(sum, scale(p.ankle, (forearm + shin) / 2 + carriage));
     sum = add(sum, scale(p.axle, shin / 2 + wheel));
   }
-  return scale(sum, 1 / (hub + d.legs * (thigh + forearm + shin + wheel)));
+  return scale(sum, 1 / (hub + d.legs * (thigh + forearm + shin + wheel + elbow + carriage)));
 }
 
 /** Closest point to p on segment ab, seen from above. */

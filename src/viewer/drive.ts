@@ -3,10 +3,12 @@ import GUI, { type Controller } from 'lil-gui';
 import { centreOfMass } from '../core/balance';
 import { groundAt, makeCourse, topEdge, type Box, type Course } from '../core/course';
 import { COURSES, type CourseName } from '../core/courses';
-import { PlanDriver, defaultSettings } from '../core/driver';
+import { PlanDriver } from '../core/driver';
+import { STRENGTH, defaultSettings } from '../core/motors';
 import { footPose } from '../core/kinematics';
 import { DEG, sub, type Vec3 } from '../core/math';
 import { robotParts } from '../core/parts';
+import { PhysicsSim } from '../core/physics-sim';
 import type { Plan } from '../core/plan';
 import { RobotSim } from '../core/robot-sim';
 import { strides } from '../core/stride-set';
@@ -21,20 +23,22 @@ const PLAN_COLOUR = '#2b3138';
 const STEP_COLOUR = '#1d6fd1';
 const WANTED_COLOUR = '#9aa5b1';
 const BOX_POINT = '#b5532a';
+/** How far a loaded tyre may press into the ground before it counts as a collision, metres. */
+const TYRE_GIVE = 0.0015;
 /** Control steps per second. */
 const RATE = 120;
 
-const options = { course: 'Up the stairs' as CourseName, follow: true, com: true, clearance: true, trails: true, error: 0, push: 40, pace: 1 };
+const options = { course: 'Up the stairs' as CourseName, follow: true, com: true, clearance: true, trails: true, error: 0, push: 0.15, pace: 1, weight: true };
 /** What the robot sees. The real steps may differ a little. */
 const course: Course = structuredClone(COURSES[options.course]) as Course;
 let plan: Plan | null = null;
 let driver: PlanDriver | null = null;
-let sim: RobotSim | null = null;
+let sim: RobotSim | PhysicsSim | null = null;
 let report: Report | null = null;
 let going = false;
 let time = 0;
 /** Worst seen on this run. */
-let worst = { gap: Infinity, problems: new Set<string>() };
+let worst = { gap: Infinity, lean: 0, efforts: { yaw: 0, elbow: 0, slide: 0, steer: 0, drive: 0 }, problems: new Set<string>() };
 let trails: Vec3[][] = [];
 let selected: number | null = null;
 
@@ -56,7 +60,7 @@ function replan() {
     return;
   }
   planning = true;
-  worker.postMessage({ id: ++asked, course });
+  worker.postMessage({ id: ++asked, course, settings });
   renderStatus();
 }
 worker.onmessage = ({ data }: MessageEvent<{ id: number; plan: Plan }>) => {
@@ -76,10 +80,12 @@ const reality = (): Course => ({ ...course, stairs: { ...course.stairs, rise: co
 function restart() {
   trails = [[], [], []];
   time = 0;
-  worst = { gap: Infinity, problems: new Set() };
+  worst = { gap: Infinity, lean: 0, efforts: { yaw: 0, elbow: 0, slide: 0, steer: 0, drive: 0 }, problems: new Set() };
+  if (sim instanceof PhysicsSim) sim.free();
+  sim = null;
   if (plan?.poses.length) {
-    driver = new PlanDriver(design, settings, plan);
-    sim = new RobotSim(design, reality(), plan.poses[0].state, settings.motors);
+    driver = new PlanDriver(design, settings, plan, options.weight);
+    sim = new (options.weight ? PhysicsSim : RobotSim)(design, reality(), plan.poses[0].state, settings.motors);
     view.lookAt(sim.state.body.p);
   } else {
     driver = null;
@@ -92,16 +98,19 @@ function restart() {
 }
 
 function go(on: boolean) {
-  if (on && driver?.finished) restart();
+  if (on && (driver?.finished || fallen())) restart();
   going = on && driver !== null;
   showGoing();
 }
 
+const fallen = () => sim instanceof PhysicsSim && sim.fallen;
+
 function push() {
-  if (!sim || !driver || driver.finished) return;
+  if (!sim || !driver || driver.finished || fallen()) return;
   const way = Math.random() * 2 * Math.PI;
-  const far = options.push / 1000;
-  sim.push([far * Math.cos(way), far * Math.sin(way), (Math.random() - 0.5) * 10 * DEG]);
+  // A shove gives a robot with weight some speed; one without just moves.
+  const far = options.weight ? options.push : options.push / 5;
+  sim.push([far * Math.cos(way), far * Math.sin(way), (Math.random() - 0.5) * (options.weight ? 0 : 10) * DEG]);
   refresh();
 }
 
@@ -200,9 +209,10 @@ function buildPanel() {
   });
 
   const driving = gui.addFolder('Driving');
-  driving.add(settings, 'speed', 0.05, 1, 0.01).name('Top speed (m/s)').onFinishChange(restart);
+  driving.add(settings, 'speed', 0.05, 1, 0.01).name('Top speed (m/s)').onFinishChange(replan);
   driving.add(options, 'pace', 0.1, 2, 0.1).name('Playback speed');
-  driving.add(options, 'push', 5, 80, 1).name('Push distance (mm)');
+  driving.add(options, 'weight').name('Weight and momentum').onChange(restart);
+  driving.add(options, 'push', 0.02, 0.6, 0.01).name('Push (m/s)');
   driving.add({ push }, 'push').name('Push the robot (P)');
   driving.add(options, 'error', -10, 10, 0.5).name('Steps really higher by (mm)').onFinishChange(restart);
 
@@ -349,11 +359,18 @@ function renderStatus() {
   const felt = [...driver.learned].filter(([id, by]) => id > 0 && Math.abs(by) > 2e-4);
   const planned = driver.expected;
   const [vx, vy] = sim.velocity;
+  const heavy = sim instanceof PhysicsSim ? sim : null;
+  if (fallen()) add(el('h1', 'It fell over', 'bad'));
+  const strongest = (['yaw', 'elbow', 'slide', 'steer', 'drive'] as const).map((k) => `${k} ${worst.efforts[k].toFixed(k === 'slide' ? 0 : 1)} of ${STRENGTH[k]}`);
   const rows: [string, string][] = [
     ['Doing', driver.doing],
     ['Speed', `${Math.hypot(vx, vy).toFixed(2)} m/s`],
     ['Off its path', mm(Math.hypot(planned.p[0] - sim.state.body.p[0], planned.p[1] - sim.state.body.p[1]))],
-    ['Balance', off],
+    ...(heavy ? [
+      ['Leaning', `${(leaning() / DEG).toFixed(1)}°, at most ${(worst.lean / DEG).toFixed(1)}°`],
+      ['Load on wheels', heavy.pressing.map((n, leg) => `${'ABC'[leg]} ${n.toFixed(0)}`).join(', ') + ' N'],
+      ['Hardest pull', `${strongest.join(', ')} (N m; slide N)`],
+    ] as [string, string][] : [['Balance', off] as [string, string]]),
     ['Wheels', sim.touching.map((t, leg) => `${'ABC'[leg]} ${t ? 'down' : 'up'}`).join(', ')],
     ['Wheel drag', `${mm(sim.slip)}/s`],
     ['Closest gap', closest ? `${mm(closest.distance)}: ${closest.a} to ${closest.b}` : 'Over 60 mm'],
@@ -371,9 +388,13 @@ function renderStatus() {
   else if (worst.problems.size) add(el('h2', 'Earlier on this run'), list([...worst.problems]));
 }
 
+const leaning = () => (sim ? Math.hypot(sim.state.body.pitch, sim.state.body.roll) : 0);
+
 function refresh() {
   if (sim && driver) {
     report = validate(design, sim.world, sim.state);
+    // Under weight, tyres press in a little.
+    if (sim instanceof PhysicsSim) report.violations = report.violations.filter((v) => !(v.depth! < TYRE_GIVE && v.parts.length === 1 && v.parts[0].endsWith('wheel')));
     if (report.closest) worst.gap = Math.min(worst.gap, report.closest.distance);
     for (const v of report.violations) worst.problems.add(v.message);
     view.setRobot(robotParts(design, sim.state), report, options);
@@ -408,13 +429,16 @@ function frame(now = performance.now()) {
     for (; owed >= 1 / RATE; owed -= 1 / RATE) {
       sim.step(driver.act(sim.senses(), 1 / RATE), 1 / RATE);
       time += 1 / RATE;
+      worst.lean = Math.max(worst.lean, leaning());
+      if (sim instanceof PhysicsSim) for (const e of sim.efforts) for (const k of Object.keys(e) as (keyof typeof e)[]) worst.efforts[k] = Math.max(worst.efforts[k], Math.abs(e[k]));
+      if (fallen()) break;
     }
     sim.state.legs.forEach((_, leg) => trails[leg].push(footPose(design, sim!.state, leg).point));
     if (options.follow) view.follow(sub(sim.state.body.p, before));
     const com = centreOfMass(design, sim.state);
     view.lightAt([com[0], com[1], com[2] - 0.7]);
     if (options.trails) drawPaths();
-    if (driver.finished) go(false);
+    if (driver.finished || fallen()) go(false);
     refresh();
   }
   view.render();

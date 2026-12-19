@@ -1,0 +1,4 @@
+depth 0.05 run 0.254: cost 0.143 lack {"gap":0.5593,"yaw speed":0.1247,"elbow speed":0.4977,"slide speed":0.3123,"yaw":0.3578,"steer speed":1.6388,"balance":0.3586}
+  NOT VALID: 210 poses, 0.005 m high, slope 0: leg A wheel hits floor; 0.005 m high, slope 0: Leg C can't reach: elbow at its limit; 0.005 m high, slope 0: leg C wheel hits floor; 0.005 m high, slope 0.5: leg A wheel hits floor
+depth 0.1 run 0.254: cost 0.164 lack {"yaw speed":0.1121,"elbow speed":0.0763,"slide speed":0.3199,"elbow":0.0907,"gap":0.3371,"steer speed":0.117}
+  NOT VALID: 993 poses, 0.005 m high, slope 0: Leg B can't reach: elbow at its limit; 0.005 m high, slope 0.5: Leg B can't reach: elbow at its limit; 0.005 m high, slope -0.5: Leg B can't reach: elbow at its limit; 0.005 m high, slope 1: Leg B can't reach: elbow at its limit

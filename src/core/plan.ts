@@ -12,11 +12,15 @@
  * Going down is going up in reverse, so a platform is two crossings: up one side, and the reverse of up the other.
  */
 import { centreOfMass } from './balance';
-import { groundAt, inBox, makeCourse, topEdge, type Box, type Course } from './course';
+import { aboveHub } from './climb';
+import { RAIL_RADIUS, groundAt, inBox, makeCourse, topEdge, type Box, type Course } from './course';
 import { legName, type RobotDesign } from './design';
+import { loadsAt, type LegLoad } from './dynamics';
 import { MISS_TOLERANCE, curve, hermite, hubOffset, knotTimes, type GaitParams, type Vec2 } from './gait';
 import { ZERO_JOINTS, footPose, legPoints, limitedJoints, reachWithin, type BodyPose, type FootPose, type LegJoints, type RobotState } from './kinematics';
 import { DEG, lerp, wrap, type Vec3 } from './math';
+import { massHeight, misses, paces, shiftsFor, speedsFor, timesAt, type Moment } from './momentum';
+import { defaultSettings, type DriveSettings } from './motors';
 import { between, ease, smooth } from './smooth';
 import { blend, strideFor, strideRange, type StrideSet } from './strides';
 import { defaultStairs } from './stairs';
@@ -36,15 +40,23 @@ export interface PlanFoot extends FootPose {
 export interface PlanPose {
   /** Distance along the path. */
   s: number;
+  /** Seconds from the start, if nothing goes wrong. */
+  time: number;
   state: RobotState;
   feet: PlanFoot[];
   /** Why this pose is impossible; empty if it isn't. */
   problems: string[];
   /** Smallest gap, or null if over 60 mm. */
   gap: number | null;
+  /** How far off balance it is at the speed planned, metres. */
+  off: number;
+  /** The ground's push on each wheel, and what every motor must give. */
+  loads: LegLoad[];
 }
 export interface Plan {
   poses: PlanPose[];
+  /** Speed along the path at each pose. */
+  speeds: number[];
   length: number;
   /** Anything that stops the path being followed at all, in plain words. */
   problems: string[];
@@ -78,7 +90,7 @@ const USUAL_RUN = 0.28;
  * Smallest top of a box the robot may go up onto: room to finish the pirouette up, stand, and begin the one down,
  * and width for the rolling robot.
  */
-const PLATFORM_DEPTH = 1.1;
+const PLATFORM_DEPTH = 1.2;
 const PLATFORM_WIDTH = 0.8;
 /** Obstacles at least this far apart have room to finish one pirouette, roll, and begin the next. */
 const ROOM_TO_ROLL = 1.5;
@@ -89,6 +101,10 @@ const MOST_OBLIQUE = 65 * DEG;
 /** Further from square than this, wheels stand at more of an angle to what they step over, so it may only be this share as deep. */
 const OBLIQUE = 40 * DEG;
 const OBLIQUE_SHARE = 0.7;
+/** Further off balance than this, a plan is called impossible. Less than this, the driver can put right. */
+const OFF_BALANCE = 0.01;
+/** Samples to smooth the hub's height over. */
+const HEIGHT_WINDOW = 30;
 /** Distance over which the legs move between rolling and stepping. */
 const GATHER = 0.5;
 
@@ -226,8 +242,14 @@ interface Draft { s: number; body: BodyPose; feet: PlanFoot[] }
 const armsFor = (d: RobotDesign, body: BodyPose, feet: FootPose[]): LegJoints[] =>
   feet.map((f, leg) => reachWithin(d, { ...body, p: [body.p[0], body.p[1], f.point[2] + d.wheelRadius + d.limits.slide[0] + 0.1] }, leg, f, null, Infinity).joints);
 
+/** How far left of a stride's own line the middle of its wheels' sweep is. That, not the hub, is what must fit between walls and rails. */
+function middleOf({ air, ground }: GaitParams): number {
+  const lefts = [...air.map(([, left]) => left), ...ground.map(([, left]) => left)];
+  return (Math.min(...lefts) + Math.max(...lefts)) / 2;
+}
+
 /**
- * The pirouette over a crossing, with the middle of the robot on the line y = 0. Heights of the hub come later.
+ * The pirouette over a crossing, with the middle of the wheels' sweep on the line y = 0. Heights of the hub come later.
  * As in `gait.ts`, except that footholds may be unevenly spaced and at any height.
  */
 function pirouette(d: RobotDesign, c: Crossing, set: StrideSet, problems: string[], perStep = PER_STEP): Draft[] {
@@ -267,12 +289,12 @@ function pirouette(d: RobotDesign, c: Crossing, set: StrideSet, problems: string
         const x = xAt(m + ahead);
         times.push(m + knots.air[i]);
         xs.push(x);
-        ys.push(left - g.hubY);
+        ys.push(left - middleOf(g));
         zs.push(Math.max(along(m + ahead, (h) => h.level.z) + (up - ahead) * LIFT, topNear(x) + LIFT_CLEAR));
       });
       const zTimes = [0, ...knots.air];
       // Onto a step, a wheel comes in level, over the edge. Beside something it has just stepped over, it must come down from above.
-      const lands: Vec2 = [to.x + to.stride.ground[0][0], to.stride.ground[0][1] - to.stride.hubY];
+      const lands: Vec2 = [to.x + to.stride.ground[0][0], to.stride.ground[0][1] - middleOf(to.stride)];
       const beside = c.ridges.find((r) => r.at < lands[0] && r.at > lands[0] - 0.3)?.top;
       if (beside !== undefined) {
         const t = swing * DROP_FROM;
@@ -291,7 +313,7 @@ function pirouette(d: RobotDesign, c: Crossing, set: StrideSet, problems: string
       to.stride.ground.forEach(([ahead, left], i) => {
         times.push(m + knots.ground[i]);
         xs.push(to.x + ahead);
-        ys.push(left - to.stride.hubY);
+        ys.push(left - middleOf(to.stride));
       });
     }
     const [x, y] = [curve(times, xs), curve(times, ys)];
@@ -325,7 +347,7 @@ function pirouette(d: RobotDesign, c: Crossing, set: StrideSet, problems: string
     const offset = (axis: number) => at((h) => wobble.get(h.stride)![axis](phase));
     return {
       s: x,
-      body: { p: [x + offset(0) * (xAt(u + 0.5) - xAt(u - 0.5)), offset(1), 0], yaw: turn + 120 * DEG * t, pitch: 0, roll: 0 },
+      body: { p: [x + offset(0) * (xAt(u + 0.5) - xAt(u - 0.5)), offset(1) + at((h) => h.stride.hubY - middleOf(h.stride)), 0], yaw: turn + 120 * DEG * t, pitch: 0, roll: 0 },
       feet: legs.map((foot) => foot(t)),
     };
   });
@@ -372,13 +394,26 @@ function balanceOnTwo(d: RobotDesign, drafts: Draft[], times: number[]) {
   });
 }
 
-/** How far to each side the robot may go at each sample, to clear walls and keep its wheels on the treads. */
+/** The hub's height at each sample: as straight a line as the shins allow. `window` is how many samples to smooth over. */
+function hubHeights(d: RobotDesign, drafts: Draft[], window: number): number[] {
+  const SPARE = 0.008;
+  const [least, most] = d.limits.slide;
+  const axles = drafts.map(({ feet }) => feet.map((f) => f.point[2] + d.wheelRadius));
+  const low = axles.map((h) => Math.max(...h) + least + SPARE);
+  const high = axles.map((h) => Math.min(...h) + most - SPARE);
+  for (const i of [0, drafts.length - 1]) low[i] = axles[i][0] + rollSlide(d);
+  return between(low, high, window);
+}
+
+/** How far to each side the robot may go at each sample, to clear walls and rails and keep its wheels on the treads. */
 function sideLimits(d: RobotDesign, c: Crossing, { stairs: s }: Course, drafts: Draft[]): { low: number[]; high: number[] } {
   const low: number[] = [];
   const high: number[] = [];
-  for (const { body, feet } of drafts) {
+  const heights = hubHeights(d, drafts, HEIGHT_WINDOW);
+  for (const [i, { body, feet }] of drafts.entries()) {
     let [lo, hi] = [-50, 50];
     const state: RobotState = { body, legs: armsFor(d, body, feet) };
+    const top = heights[i] + aboveHub(d, state).height + d.hubHeight / 2;
     feet.forEach((f, leg) => {
       const level = f.planted && c.levels.find((l) => l.id === f.to && f.point[0] >= l.from - 1e-6 && f.point[0] <= l.to + 1e-6);
       if (level) {
@@ -387,12 +422,19 @@ function sideLimits(d: RobotDesign, c: Crossing, { stairs: s }: Course, drafts: 
       }
       if (!c.hasStairs) return;
       const p = legPoints(d, state, leg);
-      for (const [q, r] of [[p.knee, d.linkRadius], [p.ankle, d.linkRadius], [p.axle, d.wheelRadius], [body.p, d.hubRadius]] as const) {
+      for (const [q, r] of [[p.knee, Math.max(d.linkRadius, d.elbowRadius)], [p.ankle, Math.max(d.linkRadius, d.carriageRadius)], [p.axle, d.wheelRadius], [body.p, d.hubRadius]] as const) {
         if (q[0] < -d.wheelRadius || q[0] > topEdge(s) + d.wheelRadius) continue;
         const room = s.width / 2 - r - SIDE_CLEAR;
         if (s.wallLeft) hi = Math.min(hi, room - q[1]);
         if (s.wallRight) lo = Math.max(lo, -room - q[1]);
       }
+      // A rail is in the way only where it is no higher than the shin, as it is low down on the stairs.
+      const [x, y] = p.ankle;
+      const rail = s.railHeight + s.rise * (1 + (x + s.nosing) / s.run) - RAIL_RADIUS;
+      if (x < -s.nosing - 0.05 || x > topEdge(s) + 0.05 || top + 0.02 < rail) return;
+      const room = s.width / 2 - s.railInset - RAIL_RADIUS - Math.max(d.shinRadius, d.carriageRadius) - SIDE_CLEAR;
+      if (s.railLeft) hi = Math.min(hi, room - y);
+      if (s.railRight) lo = Math.max(lo, -room - y);
     });
     low.push(lo);
     high.push(hi);
@@ -573,22 +615,38 @@ function findCrossings(course: Course, path: Vec2[], set: StrideSet, problems: s
   });
 }
 
+const feetDown = ({ feet }: { feet: PlanFoot[] }) => feet.flatMap((f, leg) => (f.planted ? [leg] : []));
+
+/** Times the motion, and shifts the hub so that the robot doesn't topple at that speed. Sets headings too. */
+function balanceMoving(d: RobotDesign, drafts: Draft[], { speed, acceleration, motors }: DriveSettings) {
+  const s = drafts.map((p) => p.s);
+  const least = s.slice(1).map((v, i) => Math.max(1e-4, v - s[i]) / speed);
+  const rounds = 4;
+  for (let round = 0; ; round++) {
+    setHeadings(drafts);
+    let legs: (LegJoints | null)[] = drafts[0].feet.map(() => null);
+    const moments = drafts.map(({ body, feet }): Moment => {
+      legs = feet.map((f, leg) => reachWithin(d, body, leg, f, legs[leg], Infinity).joints);
+      return { state: { body, legs: legs as LegJoints[] }, down: feetDown({ feet }) };
+    });
+    const speeds = speedsFor(s, paces(d, moments.map((m) => m.state), motors, least), acceleration);
+    const times = timesAt(s, speeds);
+    const off = misses(d, moments, times);
+    if (round === rounds) return { speeds, times, off: off.map((m) => (m ? Math.abs(m.by) : 0)) };
+    const shifts = shiftsFor(off, times, moments.map((m) => massHeight(d, m)));
+    drafts.forEach(({ body }, i) => { body.p = [body.p[0] + shifts[i][0], body.p[1] + shifts[i][1], body.p[2]]; });
+  }
+}
+
 /** Gives a sketched motion its heights, headings and joint angles, and checks every pose. `window` is how many samples to smooth heights over, and `search` how far to look for near misses. */
-function solve(d: RobotDesign, drafts: Draft[], world: World, window = 30, search?: number): PlanPose[] {
-  // The hub's height: as straight a line as the shins allow.
-  const SPARE = 0.008;
-  const [least, most] = d.limits.slide;
-  const axles = drafts.map(({ feet }) => feet.map((f) => f.point[2] + d.wheelRadius));
-  const low = axles.map((h) => Math.max(...h) + least + SPARE);
-  const high = axles.map((h) => Math.min(...h) + most - SPARE);
-  for (const i of [0, drafts.length - 1]) low[i] = axles[i][0] + rollSlide(d);
-  const heights = between(low, high, window);
+function solve(d: RobotDesign, drafts: Draft[], world: World, settings: DriveSettings, window = HEIGHT_WINDOW, search?: number): { poses: PlanPose[]; speeds: number[] } {
+  const heights = hubHeights(d, drafts, window);
   drafts.forEach(({ body }, i) => { body.p = [body.p[0], body.p[1], heights[i]]; });
-  setHeadings(drafts);
+  const { speeds, times, off } = balanceMoving(d, drafts, settings);
 
   const poses: PlanPose[] = [];
   let legs: (LegJoints | null)[] = drafts[0].feet.map(() => null);
-  for (const { s, body, feet } of drafts) {
+  drafts.forEach(({ s, body, feet }, i) => {
     const solved = feet.map((f, leg) => reachWithin(d, body, leg, f, legs[leg], Infinity));
     const state: RobotState = { body, legs: solved.map((v) => v.joints) };
     legs = state.legs;
@@ -600,10 +658,18 @@ function solve(d: RobotDesign, drafts: Draft[], world: World, window = 30, searc
         wrong.push(`Leg ${legName(leg)} can't reach${at ? `: ${at.name} at its limit` : ''}`);
       } else if (feet[leg].planted && !report.wheels[leg].planted) wrong.push(`Leg ${legName(leg)} wheel has nothing to stand on`);
     });
-    if (report.balance.support === 'tipping') wrong.push('Centre of mass is outside the wheels');
-    poses.push({ s, state, feet, problems: wrong, gap: report.closest?.distance ?? null });
-  }
-  return poses;
+    if (off[i] > OFF_BALANCE) wrong.push(`The robot would begin to topple: ${mm(off[i])} off balance`);
+    poses.push({ s, time: times[i], off: off[i], loads: [], state, feet, problems: wrong, gap: report.closest?.distance ?? null });
+  });
+  poses.forEach((pose, i) => {
+    const [a, b, c] = [i - 1, i, i + 1].map((k) => poses[Math.max(1, Math.min(poses.length - 2, k))]);
+    if (a === b || b === c) return;
+    pose.loads = loadsAt(d, [a.state, b.state, c.state], [b.time - a.time, c.time - b.time], feetDown(b)).legs;
+  });
+  // The first and last poses are those next to them, standing still.
+  for (const i of [1, 0]) poses[i].loads = poses[2].loads;
+  for (const i of [2, 1]) poses[poses.length - i].loads = poses[poses.length - 3].loads;
+  return { poses, speeds };
 }
 
 /** Stepping over something on a clear floor, for tuning the strides that do it. `slope` is how far it drifts to the side for each metre forward. */
@@ -624,14 +690,14 @@ export function planOver(set: StrideSet, height: number, perStep: number, slope 
   const world = makeCourse(course);
   // The stairs are out of reach, so there's no need to check against them.
   world.obstacles = world.obstacles.filter((o) => o.kind === 'floor' || o.kind === 'box');
-  return solve(set.design, drafts, world, Math.round(perStep / 2), search);
+  return solve(set.design, drafts, world, defaultSettings(), Math.round(perStep / 2), search).poses;
 }
 
-export function makePlan(course: Course, set: StrideSet): Plan {
+export function makePlan(course: Course, set: StrideSet, settings = defaultSettings()): Plan {
   const d = set.design;
   const problems: string[] = [];
   const path = smoothPath(course.path);
-  const plan: Plan = { poses: [], length: 0, problems, stepping: [], wanted: path };
+  const plan: Plan = { poses: [], speeds: [], length: 0, problems, stepping: [], wanted: path };
   if (path.length < 2) {
     problems.push('The path is too short');
     return plan;
@@ -699,8 +765,7 @@ export function makePlan(course: Course, set: StrideSet): Plan {
   }
   append(roll(d, path.slice(from), ...floorAt(path.length - 1), previous, null));
 
-  plan.poses = solve(d, drafts, makeCourse(course));
-  return plan;
+  return { ...plan, ...solve(d, drafts, makeCourse(course), settings) };
 }
 
 /** The plan at any distance along it. */
@@ -716,7 +781,7 @@ export function planAt(plan: Plan, s: number): PlanPose {
   const f = b.s > a.s ? Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s))) : 0;
   const near = f < 0.5 ? a : b;
   return {
-    s: lerp(a.s, b.s, f), problems: near.problems, gap: near.gap, state: blend(a.state, b.state, f),
+    s: lerp(a.s, b.s, f), time: lerp(a.time, b.time, f), problems: near.problems, gap: near.gap, off: near.off, loads: blend(a.loads, b.loads, f), state: blend(a.state, b.state, f),
     feet: a.feet.map((p, leg) => {
       const q = b.feet[leg];
       const planted = p.planted && q.planted;

@@ -1,0 +1,7 @@
+seed 2: cost 1.8912
+  lack (0 = full margin, >1 = impossible): {"yaw":0.05,"elbow":0,"slide":0,"path overlap":0,"yaw speed":0,"elbow speed":0,"slide speed":0,"steer speed":0,"arm load":0.01,"grip":0.17,"leverage":0,"gap":0.05}
+  peak joint speeds, deg/step: yaw 297, elbow 240, slide 1651 mm, steer 1008
+  quickest step: 1.79 s
+  sway, mm (forward / side / up): mass 35 / 28 / 23, hub 150 / 70 / 0
+  legs, mm: hip radius 50, 213 + 274 + 556 travel (505 to 1060); up to 550 above the hub, two-wheel share 0.57
+  NOT VALID: 0.1% of the climb is impossible; it would topple

@@ -1,0 +1,160 @@
+# Towards a physical prototype
+
+First thoughts, from the simulation. Nothing here has been built or tested on hardware. Prices and motor figures are
+from sellers' pages and should be checked against datasheets before buying.
+
+## The robot
+
+| | |
+|---|---|
+| Hub | 190 mm across, 100 mm high, 6 kg with batteries and computer (a guess) |
+| Arms | 222 mm + 245 mm, level; mounts 50 mm from the centre |
+| Shins | 556 mm of travel as tuned; build at least 616 mm |
+| Wheels | 120 mm across, 30 mm wide |
+| Joint limits | hip ±90°, though the motion is tuned to stay within ±80° |
+| Each leg | 3.5 kg (a guess), so 16.5 kg in all |
+| Motors | 15: hip, elbow, shin, steering and wheel on each leg |
+
+Spare joint travel matters. When a motion used a joint's full range, the joint hit its stop during balancing and kicked
+the robot over.
+
+## Design goals
+
+General purpose, resilient and flexible. So:
+
+- **Five motors on each leg.** A leg with one level joint instead of a hip and an elbow may be able to climb (a rough check from
+  above found ways), but each wheel's place would then depend on how the body moves, leaving less room to recover or adapt.
+- **The hub stays level.** It rises steadily, without bobbing. That sets the shin's travel: about 2.8 times the rise of a step.
+- **Each motor is chosen for its own joint**, by what it needs to recover from a shove as well as to climb.
+
+## What each motor must do
+
+Simulated climb up and down the usual stairs (7¾" by 10"), 30 s each way, nothing disturbing it. RMS is what heats a
+motor; peak is what it must reach for a moment.
+
+| Motor | RMS | 95% of the time under | Peak | Top speed |
+|---|---|---|---|---|
+| Hip | 2.0 N·m | 4.6 N·m | 9.8 N·m | 3.2 rad/s |
+| Elbow | 1.9 N·m | 3.8 N·m | 9.4 N·m | 2.8 rad/s |
+| Shin | 52 N | 87 N | 151 N | 0.73 m/s |
+| Steering | 0.3 N·m | 0.5 N·m | 2 N·m (its limit) | 15 rad/s |
+| Wheel | 0.7 N·m | 1.5 N·m | 4 N·m (its limit) | not measured; limited to 33 rad/s |
+
+Hips, elbows, shins and steering together deliver about 16 W on average and 52 W at most. Wheels, motor losses and
+electronics come on top. Arms need little because they are level: the weight goes straight down the shins.
+
+## A motor for each joint
+
+First candidates, to be revised once we know how hard each joint works when the robot is shoved. Torques are rated / peak, from
+sellers' pages that don't always agree, so check datasheets first.
+
+| Joint | What matters most | Candidate | Gives | Needs (RMS / peak) |
+|---|---|---|---|---|
+| Hip | Peak torque. Its weight sits at the hub, where it does least harm | RobStride 02, direct | 6 / 17 N·m | 2.0 / 9.8 N·m |
+| Elbow | Low weight out on the arm | RobStride 05 with a 2:1 belt, placed near the hip | 3.2 / 11 N·m | 1.9 / 9.4 N·m |
+| Shin | Speed and steady force together | CubeMars AK60-6 on a 20 mm radius pulley | 150 / 450 N | 52 / 151 N |
+| Steering | Low weight, quick response, wires through the middle | Not found yet | | 0.3 / 2 N·m |
+| Wheel | Quick response, for balancing | RobStride 05, direct | 1.6 / 5.5 N·m | 0.7 / 4 N·m |
+
+- **RobStride 02:** 17 N·m peak, 6 or 7 N·m rated, 405 to 490 g depending on the page
+  ([guide](https://openelab.io/blogs/learn/robstride02-qdd-17n-m-joint-motor-module-complete-technical-guide),
+  [comparison](https://openelab.io/blogs/learn/robstride-02-vs-robstride-04-17nm-or-120nm-qdd-actuator-for-humanoid-robots)).
+- **RobStride 05:** 5.5 N·m peak, 1.6 N·m rated, 191 g, about 480 rpm with no load, roughly $110 to $155
+  ([AIFitLab](https://aifitlab.com/collections/robstride-motor/products/robstride-05-motor),
+  [Seeed](https://www.seeedstudio.com/Robostride-05-Actuator-p-6666.html),
+  [RoboticsCenter](https://www.roboticscenter.ai/store/product/robstride-05/)).
+- **CubeMars AK60-6:** 9 N·m peak, 3 N·m rated, 380 g, 640 rpm at 48 V with no load, about $299
+  ([CubeMars](https://www.cubemars.com/categorys/ak-series-robotic-actuator)).
+
+The shin needs about 350 rpm on that pulley. A RobStride 05 might do instead on a 25 mm radius pulley (64 / 220 N), but with
+little to spare in steady force, and no room to lift faster than now. Small hub-motor wheels such as the
+[DDSM115](https://www.waveshare.com/wiki/DDSM115) (2 N·m stall) are cheap but too weak for balancing. The one hollow
+steering motor found, the [RMD H-70-15](https://www.robotshop.com/products/myactuator-rmd-h-70-15-200-c-bldc-actuator-hollow-direct-drive-can)
+(2 N·m peak), weighs 470 g, which is a lot to carry at the end of a leg.
+
+### Do stronger motors help?
+
+Hardly. The same 30 shoved drives, up and down, with one joint changed at a time:
+
+| Change | Arrived |
+|---|---|
+| None | 19 |
+| All motors twice as strong | 21 |
+| Wheels twice as strong | 20 |
+| Hips 1.5 times as strong | 19 |
+| Steering twice as strong | 19 |
+| Steering half as strong (1 N·m) | 20 |
+| Shins limited to 200 N | 20 |
+| Hips limited to 8 N·m | 20 |
+| Elbows limited to 6.7 N·m | 17 |
+| Elbows 1.5 times as strong | 14 |
+| Wheels half as strong (2 N·m) | 15 |
+
+Luck alone moves these numbers by four or five, so only large differences mean anything, and none of these is large. What fails is
+the way the robot is driven, not its strength. So steering and shins can have small, light motors. Keep the wheels at 4 N·m.
+
+Hips and elbows may manage with less than in the table above, without belts: an AK60-6 at the hip (3 / 9 N·m, 380 g) and a
+CubeMars AK45-10 at the elbow (2.5 / 7 N·m, 260 g, about $156;
+[CubeMars](https://www.cubemars.com/category-155-AK+Series.html)). That leaves little in reserve, and nothing for a faster shin
+unless the legs get lighter too.
+
+## Moving motors inwards
+
+The shin is quick only while its wheel is in the air, when it carries almost nothing. In the planned climb:
+
+| Shin | Fastest | Most force |
+|---|---|---|
+| Wheel in the air | 0.75 m/s | 22 N |
+| Wheel on the ground | 0.11 m/s | 125 N |
+
+So speed and force are never needed together, which suits a light motor. The same climb, planned again with 0.5 kg taken
+off the end of each arm (the shin's motor), 0.5 kg off the part that is lifted (steering and wheel), or both. The weight is
+moved to the hub:
+
+| | Time on the stairs | Hip peak | Elbow peak |
+|---|---|---|---|
+| As now | 20.2 s | 9.8 N·m | 5.4 N·m |
+| Shin motor moved | 19.1 s | 7.5 N·m | 4.5 N·m |
+| Lifted part lighter | 19.1 s | 7.6 N·m | 4.6 N·m |
+| Both | 18.8 s | 5.6 N·m | 4.1 N·m |
+| Shin 1.5 times as fast, weight as now | 16.7 s | 14.6 N·m | 7.7 N·m |
+| Both, and shin 1.5 times as fast | 15.9 s | 7.2 N·m | 5.5 N·m |
+
+Whether lighter legs also make the robot harder to knock over is not known yet. With a stride tuned for the old weights, the
+lighter robot's wheels slipped and it fell more often on the way down. It needs strides of its own before they can be compared.
+
+Less weight gives a little speed by itself. Mostly it makes a faster shin affordable, with gentler loads on hip and elbow. These
+are plans, without balancing, and the weights are guesses.
+
+How it could be built:
+
+- **Steering:** turn the whole shin instead of only the wheel, from a motor at the top of the shin or further in. The shin then
+  slides through a splined pulley. The wheel motor's wires still have to turn with it.
+- **Shin:** a belt from a motor at the elbow or the hub, around the arm's joints.
+- Belts around the joints couple them: moving the arm also moves the shin or turns the wheel. Software can correct that.
+- Long belts stretch, and balancing needs a stiff shin. This is the main risk, and one to measure on the single-leg rig.
+
+## The hard parts
+
+1. **The shin.** It must travel about 0.6 m quickly, carry the weight, and be stiff: the simulation assumes it gives
+   1 mm for every 60 N. I found nothing to buy that does this.
+   - *Telescoping, three tubes:* compact, but more parts, play and flex.
+   - *Single rod sliding through the arm:* simplest and stiffest, but it sticks up about half a metre above the hub when
+     raised, which gets in the way of an upper body later. It climbed about as fast.
+
+   For a first prototype, use the single rod.
+2. **Balancing on two wheels**, for over half of every step. Wheel motors need to respond within about 25 ms.
+3. **Losing power.** The shins would drop. They need a brake, or enough friction to lower it gently.
+4. **Wires.** Steering turns without limit, so the wheel motor needs a slip ring, or steering has to unwind.
+5. **Knowing where it is.** The simulated robot knows its exact position on the stairs. A real one needs cameras or depth
+   sensors for that, besides joint angles, a tilt sensor and a way to feel when a wheel is down.
+
+## Order of building
+
+1. **One leg on a frame.** Measure the shin's stiffness, friction and speed, and how quickly each motor responds. Put
+   the measurements into the simulation and see whether it still climbs.
+2. **Three legs on the floor**, hanging from a safety line: roll, turn, then balance on two wheels.
+3. **One low step**, 50 mm, then higher, still on the line.
+4. **Three or four steps** in the workshop, then real stairs.
+
+Step 1 costs one leg's parts and settles the biggest unknowns, so it can start before any driver works reliably.

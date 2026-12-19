@@ -1,0 +1,12 @@
+c_h30_1_1|--from=b_h30_1.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=1 --evals=12000 --sigma=0.06
+c_h30_2_1|--from=b_h30_2.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=1 --evals=12000 --sigma=0.06
+c_h30_3_1|--from=b_h30_3.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=1 --evals=12000 --sigma=0.06
+c_h30rod_2_1|--from=b_h30rod_2.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=1 --evals=12000 --sigma=0.06
+c_h30_1_2|--from=b_h30_1.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=2 --evals=12000 --sigma=0.06
+c_h30_2_2|--from=b_h30_2.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=2 --evals=12000 --sigma=0.06
+c_h30_3_2|--from=b_h30_3.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=2 --evals=12000 --sigma=0.06
+c_h30rod_2_2|--from=b_h30rod_2.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=2 --evals=12000 --sigma=0.06
+c_h30_1_3|--from=b_h30_1.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=3 --evals=12000 --sigma=0.06
+c_h30_2_3|--from=b_h30_2.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=3 --evals=12000 --sigma=0.06
+c_h30_3_3|--from=b_h30_3.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=3 --evals=12000 --sigma=0.06
+c_h30rod_2_3|--from=b_h30rod_2.json --dims --hip-min=0.05 --hub-rim=0.045 --flush --run=0.254 --gap=0.02 --pace=1 --hub-sway=0.3 --level --effort=6 --seed=3 --evals=12000 --sigma=0.06

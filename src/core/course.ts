@@ -15,6 +15,7 @@ export interface Course {
   path: Vec2[];
 }
 
+export const RAIL_RADIUS = 0.02;
 /** How far the floors reach before and beyond the stairs, and to each side. */
 export const FLOOR = { before: 6, beyond: 5, side: 3 };
 
@@ -60,7 +61,7 @@ export function makeCourse({ stairs: s, boxes }: Pick<Course, 'stairs' | 'boxes'
   if (s.wallRight) wall('right wall', -w - 0.05);
   const rail = (name: string, y: number) => out.push({
     name, kind: 'rail',
-    ...capsuleBetween([-s.nosing, y, s.rise + s.railHeight], [edge - s.nosing, y, top + s.railHeight], 0.02),
+    ...capsuleBetween([-s.nosing, y, s.rise + s.railHeight], [edge - s.nosing, y, top + s.railHeight], RAIL_RADIUS),
   });
   if (s.railLeft) rail('left rail', w - s.railInset);
   if (s.railRight) rail('right rail', -w + s.railInset);

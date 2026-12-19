@@ -33,13 +33,17 @@ export interface RobotDesign {
   /** Sliding leg: 1 = a single rod sliding through the arm; more = telescoping tubes, the outer one fixed to the arm. */
   shinTubes: number;
   linkRadius: number;
+  /** Sliding leg: room for the bearing and drive at the elbow, and for what moves the shin, as upright cylinders. 0 = none. */
+  elbowRadius: number;
+  carriageRadius: number;
+  housingHeight: number;
   shinRadius: number;
   wheelRadius: number;
   wheelWidth: number;
   /** Radians, except slide: metres from the arm's centre line down to the axle. */
   limits: { yaw: Range; hip: Range; knee: Range; ankle: Range; elbow: Range; slide: Range };
-  /** Rough masses (kg), used only to estimate the centre of mass. */
-  mass: { hub: number; thigh: number; forearm: number; shin: number; wheel: number };
+  /** Masses (kg). Links are uniform rods, with whatever is at the elbow and at the end of the arm added there. */
+  mass: { hub: number; thigh: number; forearm: number; shin: number; wheel: number; elbow: number; carriage: number };
 }
 
 export const defaultDesign = (): RobotDesign => ({
@@ -53,6 +57,9 @@ export const defaultDesign = (): RobotDesign => ({
   shin: 0.3,
   shinTubes: 3,
   linkRadius: 0.018,
+  elbowRadius: 0,
+  carriageRadius: 0,
+  housingHeight: 0.05,
   shinRadius: 0.014,
   wheelRadius: 0.06,
   wheelWidth: 0.03,
@@ -64,7 +71,7 @@ export const defaultDesign = (): RobotDesign => ({
     elbow: [5 * DEG, 150 * DEG],
     slide: [0.12, 0.7],
   },
-  mass: { hub: 6, thigh: 1, forearm: 0.6, shin: 0.5, wheel: 0.8 },
+  mass: { hub: 6, thigh: 1, forearm: 0.6, shin: 0.5, wheel: 0.8, elbow: 0, carriage: 0 },
 });
 
 export const legName = (i: number) => String.fromCharCode(65 + i);

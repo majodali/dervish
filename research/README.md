@@ -1,0 +1,27 @@
+# Experiments
+
+One-off scripts behind the numbers in `docs/`. They are not part of the app, nor covered by the type check or the tests.
+Run one from the repo root with `npm run research -- <name> <arguments>`.
+
+| Script | Question | Arguments |
+|---|---|---|
+| `shoves` | How many of the same 30 shoved drives arrive, and how hard do the motors work? | joint (`yaw`, `elbow`, `slide`, `steer`, `drive`, `all` or `base`), times as strong |
+| `leg-weight` | What do lighter legs and a faster shin do to the planned climb? | none |
+| `where-it-falls` | Where along the stairs does it fall? | `base 1` |
+| `judge-over` | Does a step-over motion plan cleanly on the test courses? | a tuned `.json` |
+| `duty` | How hard does each motor work on a clean drive? | course name; set `SET` to a stride set such as `src/core/strides.json` |
+| `margin` | How tight are the gaps, and how do they shrink after a shove? | a stride set |
+| `fuzz` | Do random courses plan and drive cleanly? | seed, count |
+| `one-joint` | Could a leg do with one horizontal joint? (dropped) | see the script |
+
+`shoves` and `where-it-falls` also read `MASSES=carriage,shin,wheel` (kg per leg; what is taken off goes to the hub). `shoves`
+reads `STEP=file.json` to use another stride for 254 mm treads.
+
+`npm run lighter-legs -- 8` runs the comparison described in `docs/status.md`, eight jobs at a time.
+
+`collect.py <folder>` picks the best tuned stride for each tread depth from `<folder>/steps`, ready for `npm run strides`.
+A file `<folder>/collect/over.json` supplies the step-over motion.
+
+`results/` holds what the finished runs printed: `strength`, `dimensions` (`.list` files give each search's settings),
+`steps`, `step-over` and `one-joint`. In `strength`, files starting `mass_` used strides tuned for the old weights, so they
+are not a fair test of lighter legs. The step-over motion in use is `step-over/o0.229_3_b.json`.

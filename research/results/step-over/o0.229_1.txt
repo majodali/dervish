@@ -1,0 +1,4 @@
+depth 0.05 run 0.229: cost 0.106 lack {"yaw":1,"slide speed":0.3289,"yaw speed":0.0524,"gap":0.9354,"balance":0.3313,"reach":1.1116,"steer speed":3.1431}
+  NOT VALID: 1599 poses, 0.005 m high, slope 0: The robot would begin to topple: 10 mm off balance; 0.005 m high, slope 0: The robot would begin to topple: 11 mm off balance; 0.005 m high, slope 0: The robot would begin to topple: 12 mm off balance; 0.005 m high, slope 0: The robot would begin to topple: 13 mm off balance
+depth 0.1 run 0.229: cost 0.179 lack {"elbow speed":0.1172,"slide speed":0.3295,"yaw":0.4536,"yaw speed":0.0014,"steer speed":0.0989,"gap":0.0556}
+  NOT VALID: 298 poses, 0.005 m high, slope -0.5: The robot would begin to topple: 15 mm off balance; 0.005 m high, slope -0.5: The robot would begin to topple: 14 mm off balance; 0.005 m high, slope -1: The robot would begin to topple: 16 mm off balance; 0.005 m high, slope -1: Leg B can't reach: yaw at its limit
