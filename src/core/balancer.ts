@@ -32,6 +32,8 @@ export function gains(spread: number): Gains {
   const key = spread.toFixed(2);
   const had = known.get(key);
   if (had) return had;
+  // Work them out for the rounded value, or they would depend on which drive asked first.
+  spread = Number(key);
   const f = DT / LAG;
   const A = [
     [1, DT, 0, 0, 0],

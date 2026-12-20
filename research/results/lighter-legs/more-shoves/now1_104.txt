@@ -1,0 +1,6 @@
+base x1: 14 of 30 (up 0, down 14) 010101000101010101010101010101
+   yaw    limit 12.0 | effort rms 2.29 99% 6.53 peak 9.3 at limit 0.00% | speed 99% 2.85 peak 3.1 | power 99% 8.9 W
+   elbow  limit 10.0 | effort rms 1.97 99% 6.58 peak 10.0 at limit 0.01% | speed 99% 2.72 peak 3.5 | power 99% 5.9 W
+   slide  limit 350.0 | effort rms 51.74 99% 110.38 peak 160.0 at limit 0.00% | speed 99% 0.72 peak 0.7 | power 99% 10.2 W
+   steer  limit 2.0 | effort rms 0.25 99% 0.87 peak 2.0 at limit 0.18% | speed 99% 7.36 peak 15.5 | power 99% 5.7 W
+   drive  limit 4.0 | effort rms 0.73 99% 2.11 peak 4.0 at limit 0.08% | speed 99% 15.14 peak 20.7 | power 99% 26.3 W

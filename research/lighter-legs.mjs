@@ -1,11 +1,12 @@
 // Are lighter legs harder to knock over? Tunes strides for today's weights and for lighter legs, then puts each through the
 // same 30 shoved drives. Run from the repo: npm run lighter-legs -- [jobs at once, default 4] [tries per stride, default 12000]
 // Finished steps are kept in research/results/lighter-legs, so a stopped run carries on where it left off.
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { buildSync } from 'esbuild';
 const jobs = Number(process.argv[2] ?? 4), evals = process.argv[3] ?? '12000', IN = 'research/lighter-legs', OUT = 'research/results/lighter-legs';
 mkdirSync(OUT, { recursive: true });
-const bundle = (from, to) => execFileSync(process.execPath, ['node_modules/esbuild/bin/esbuild', from, '--bundle', '--platform=node', '--format=esm', '--log-level=warning', `--outfile=${to}`], { stdio: 'inherit' });
+const bundle = (from, to) => buildSync({ entryPoints: [from], bundle: true, platform: 'node', format: 'esm', logLevel: 'warning', outfile: to });
 const TUNE = 'node_modules/.cache/lighter-tune.mjs', SHOVE = 'node_modules/.cache/lighter-shoves.mjs';
 bundle('tools/tune-climb.ts', TUNE); bundle('research/shoves.ts', SHOVE);
 const run = (args, env = {}) => new Promise((done, fail) => {

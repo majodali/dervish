@@ -45,7 +45,7 @@ electronics come on top. Arms need little because they are level: the weight goe
 
 ## A motor for each joint
 
-First candidates, to be revised once we know how hard each joint works when the robot is shoved. Torques are rated / peak, from
+First candidates. The needs are for an undisturbed climb; see below for shoved drives. Torques are rated / peak, from
 sellers' pages that don't always agree, so check datasheets first.
 
 | Joint | What matters most | Candidate | Gives | Needs (RMS / peak) |
@@ -90,13 +90,27 @@ Hardly. The same 30 shoved drives, up and down, with one joint changed at a time
 | Elbows 1.5 times as strong | 14 |
 | Wheels half as strong (2 N·m) | 15 |
 
-Luck alone moves these numbers by four or five, so only large differences mean anything, and none of these is large. What fails is
-the way the robot is driven, not its strength. So steering and shins can have small, light motors. Keep the wheels at 4 N·m.
+These were scored before a flaw in the balancer was fixed (see `status.md`). Luck alone moves them by four or five, so only
+large differences mean anything, and none of these is large. What fails is the way the robot is driven, not its strength. So
+steering and shins can have small, light motors. Keep the wheels at 4 N·m.
 
-Hips and elbows may manage with less than in the table above, without belts: an AK60-6 at the hip (3 / 9 N·m, 380 g) and a
-CubeMars AK45-10 at the elbow (2.5 / 7 N·m, 260 g, about $156;
-[CubeMars](https://www.cubemars.com/category-155-AK+Series.html)). That leaves little in reserve, and nothing for a faster shin
-unless the legs get lighter too.
+### How hard the motors work when shoved
+
+For the best stride of each kind, in the shoved drives that arrived, up and down. The lighter robot has 1.0 kg less on each leg,
+moved to the hub:
+
+| Joint | RMS, today → lighter | 99% of the time under | What it means |
+|---|---|---|---|
+| Hip | 2.2 → 2.0 N·m | 6.5 → 6.1 N·m | An AK60-6 (3 / 9 N·m, 380 g) may do, without a belt |
+| Elbow | 1.9 → 3.0 N·m | 6.0 → 8.5 N·m | Keep the RobStride 05 with its belt (3.2 / 11 N·m), which has little steady force to spare |
+| Shin | 52 → 58 N | 110 → 123 N | The AK60-6 has plenty to spare |
+| Steering | 0.3 → 0.3 N·m | 0.9 → 2.0 N·m (its limit) | Don't go below 2 N·m yet, despite the table above |
+| Wheel | 0.7 → 0.75 N·m | 2.1 → 2.1 N·m | Keep 4 N·m |
+
+- For a moment, hips, elbows, steering and wheels all reach the limits the simulation gives them (12, 10, 2 and 4 N·m), so an AK60-6
+  at the hip should be tried in the simulation first.
+- The elbow works harder with lighter legs, most likely because of the heavier hub and a different stride. That rules out the CubeMars
+  AK45-10 (2.5 / 7 N·m, 260 g; [CubeMars](https://www.cubemars.com/category-155-AK+Series.html)) considered earlier.
 
 ## Moving motors inwards
 
@@ -120,8 +134,8 @@ moved to the hub:
 | Shin 1.5 times as fast, weight as now | 16.7 s | 14.6 N·m | 7.7 N·m |
 | Both, and shin 1.5 times as fast | 15.9 s | 7.2 N·m | 5.5 N·m |
 
-Whether lighter legs also make the robot harder to knock over is not known yet. With a stride tuned for the old weights, the
-lighter robot's wheels slipped and it fell more often on the way down. It needs strides of its own before they can be compared.
+Lighter legs also make the robot harder to knock over, given strides tuned for them: going down the stairs, 90% of shoved drives
+arrive, against 66% now (see `status.md`). Those strides load the elbow more than this plan does.
 
 Less weight gives a little speed by itself. Mostly it makes a faster shin affordable, with gentler loads on hip and elbow. These
 are plans, without balancing, and the weights are guesses.

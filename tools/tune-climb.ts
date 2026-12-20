@@ -27,6 +27,13 @@
  *     --pace=1          prefer quick climbing (cost per second per step, at the speeds the driver allows its motors)
  *     --gap=0.015       clearance to aim for, metres
  *     --seed=1 --evals=20000
+ *     --tries=3         searches to make, at most, until one gives a stride that can be driven (see below)
+ *     --no-drive        accept the first result without driving it
+ *
+ * A sliding robot tuned with --level is driven five times up and five times down the stairs, with weight, before its stride
+ * is accepted. If it never arrives one of those ways, the search starts again with other random numbers. If no search gives
+ * a stride that can be driven, nothing is saved.
+ * Not with --stand or --ridge, which are not for plain stairs.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { centreOfMass } from '../src/core/balance';
@@ -42,6 +49,7 @@ import { parseSolution, type Solution } from '../src/core/solution';
 import { defaultStairs } from '../src/core/stairs';
 import { initCollision, makeWorld, validate } from '../src/core/validate';
 import { minimise, mulberry32 } from './cmaes';
+import { tryDriving } from './drive-check';
 
 const arg = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 const number = (name: string, fallback: number) => Number(arg(name) ?? fallback);
@@ -308,42 +316,58 @@ function cost(x: number[], report?: (line: string) => void): number {
 
 const random = mulberry32(seed);
 const start = variables.map((v) => clamp01((v.get() - v.min) / (v.max - v.min) + (from ? 0 : 0.2 * (random() - 0.5))));
-const best = minimise(cost, start, {
-  sigma: number('sigma', from ? 0.05 : 0.12), evaluations: number('evals', 20000), random, population: from ? 20 : 32,
-});
-const lines: string[] = [];
-cost(best.x, (l) => lines.push(l)); // also leaves g and d at the best values
-console.log([`seed ${seed}: cost ${best.cost.toFixed(4)}`, ...lines].join('\n  '));
-
 const tidy = (v: number) => +v.toFixed(4);
-const gait: GaitParams = {
-  swing: tidy(g.swing),
-  ground: g.ground.map((p) => p.map(tidy) as Vec2),
-  air: g.air.map((p) => p.map(tidy) as Vec3),
-  hubX: tidy(g.hubX),
-  hubY: tidy(g.hubY),
-  hubZ: tidy(g.hubZ),
-  balance: g.balance,
-  turn: tidy(g.turn),
-  turnSin: tidy(g.turnSin),
-  turnCos: tidy(g.turnCos),
-  hub: g.hub.map((p) => p.map((v) => tidy(v!)) as HubPoint),
-};
-for (const key of ['hubRadius', 'hipRadius', 'thigh', 'forearm', 'shin'] as const) d[key] = tidy(d[key]);
-d.limits.slide = d.limits.slide.map(tidy) as RobotDesign['limits']['slide'];
-// The search samples one step sparsely; check the whole climb finely before believing it.
-const finalGait = buildGait(d, stairs, gait, motors);
 const FINE = 400;
-const bad: string[] = [];
-for (let i = 0; i <= finalGait.length * FINE; i++) {
-  // Its check on balance is for standing still.
-  const problems = climbProblems(d, world, finalGait, i / FINE, 0.002).problems.filter((p) => !p.startsWith('Centre of mass'));
-  if (problems.length) bad.push(`step ${(i / FINE).toFixed(3)}: ${problems[0]}`);
-}
-if (finalGait.moving().off > 0.003) bad.push('it would topple');
-console.log(bad.length
-  ? `  NOT VALID: ${((100 * bad.length) / (finalGait.length * FINE)).toFixed(1)}% of the climb is impossible; ${bad[0]}`
-  : `  VALID: checked at ${FINE} points per step`);
+const drives = sliding && level && !arg('stand') && !arg('ridge') && !process.argv.includes('--no-drive');
+const tries = drives ? Math.max(1, number('tries', 3)) : 1;
 
-const solution: Solution = { version: 1, design: d, stairs, gait };
-if (out) writeFileSync(out, `${JSON.stringify(solution, null, 2)}\n`);
+/** One search, checked finely. */
+function search(attempt: number): Solution {
+  const best = minimise(cost, start, {
+    sigma: number('sigma', from ? 0.05 : 0.12), evaluations: number('evals', 20000), random, population: from ? 20 : 32,
+  });
+  const lines: string[] = [];
+  cost(best.x, (l) => lines.push(l)); // also leaves g and d at the best values
+  console.log([`seed ${seed}${tries > 1 ? `, try ${attempt}` : ''}: cost ${best.cost.toFixed(4)}`, ...lines].join('\n  '));
+
+  const gait: GaitParams = {
+    swing: tidy(g.swing),
+    ground: g.ground.map((p) => p.map(tidy) as Vec2),
+    air: g.air.map((p) => p.map(tidy) as Vec3),
+    hubX: tidy(g.hubX),
+    hubY: tidy(g.hubY),
+    hubZ: tidy(g.hubZ),
+    balance: g.balance,
+    turn: tidy(g.turn),
+    turnSin: tidy(g.turnSin),
+    turnCos: tidy(g.turnCos),
+    hub: g.hub.map((p) => p.map((v) => tidy(v!)) as HubPoint),
+  };
+  for (const key of ['hubRadius', 'hipRadius', 'thigh', 'forearm', 'shin'] as const) d[key] = tidy(d[key]);
+  d.limits.slide = d.limits.slide.map(tidy) as RobotDesign['limits']['slide'];
+  // The search samples one step sparsely; check the whole climb finely before believing it.
+  const finalGait = buildGait(d, stairs, gait, motors);
+  const bad: string[] = [];
+  for (let i = 0; i <= finalGait.length * FINE; i++) {
+    // Its check on balance is for standing still.
+    const problems = climbProblems(d, world, finalGait, i / FINE, 0.002).problems.filter((p) => !p.startsWith('Centre of mass'));
+    if (problems.length) bad.push(`step ${(i / FINE).toFixed(3)}: ${problems[0]}`);
+  }
+  if (finalGait.moving().off > 0.003) bad.push('it would topple');
+  console.log(bad.length
+    ? `  NOT VALID: ${((100 * bad.length) / (finalGait.length * FINE)).toFixed(1)}% of the climb is impossible; ${bad[0]}`
+    : `  VALID: checked at ${FINE} points per step`);
+  return structuredClone({ version: 1, design: d, stairs, gait });
+}
+
+let solution: Solution | null = null;
+for (let attempt = 1; attempt <= tries && !solution; attempt++) {
+  const found = search(attempt);
+  const { good, result } = drives ? tryDriving(found) : { good: true, result: '' };
+  if (drives) console.log(`  ${good ? 'DRIVES' : 'REJECTED'}: arrived ${result} the stairs`);
+  if (good) solution = found;
+}
+if (!solution) {
+  console.error(`None of ${tries} strides could be driven, so nothing was saved`);
+  process.exitCode = 1;
+} else if (out) writeFileSync(out, `${JSON.stringify(solution, null, 2)}\n`);

@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 if (process.env.STEP) { const g = JSON.parse(readFileSync(process.env.STEP, 'utf8')).gait, at = strides.steps.find((x: any) => Math.abs(x.run - 0.254) < 1e-6)!; at.gait = g; }
 const [joint, times] = [process.argv[2], Number(process.argv[3])], names = ['yaw', 'elbow', 'slide', 'steer', 'drive'] as const;
 const strength: any = { ...STRENGTH }; for (const n of names) if (joint === n || joint === 'all') strength[n] *= times;
-const s = defaultSettings(), random = mulberry32(7), dt = 1 / 120, out: string[] = []; let arrived = [0, 0];
+const s = defaultSettings(), random = mulberry32(Number(process.env.SEED ?? 7)), dt = 1 / 120, out: string[] = []; let arrived = [0, 0];
 const E: any = {}, V: any = {}, P: any = {}; for (const n of names) { E[n] = []; V[n] = []; P[n] = []; }
 const ways = ['Up the stairs', 'Down the stairs'].map((c) => ({ course: COURSES[c as never] as never, plan: makePlan(COURSES[c as never] as never, strides) }));
 for (let i = 0; i < 15; i++) {

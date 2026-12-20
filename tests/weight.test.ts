@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { centreOfMass } from '../src/core/balance';
 import { gains } from '../src/core/balancer';
 import { COURSES } from '../src/core/courses';
@@ -84,6 +84,18 @@ describe('balancing on two wheels', () => {
       expect(Math.abs(lean), `lean, spread ${spread}`).toBeLessThan(1e-3);
       expect(Math.abs(astray), `place, spread ${spread}`).toBeLessThan(5e-3);
     }
+  });
+});
+
+describe('gains kept for later', () => {
+  it('do not depend on what was asked for before', async () => {
+    const fresh = async (asked: number[]) => {
+      vi.resetModules();
+      const { gains: g } = await import('../src/core/balancer');
+      return asked.map(g)[asked.length - 1];
+    };
+    expect(await fresh([0.604, 0.6])).toEqual(await fresh([0.6]));
+    expect(await fresh([0.596, 0.604])).toEqual(await fresh([0.604]));
   });
 });
 
