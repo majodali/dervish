@@ -96,16 +96,16 @@ steering and shins can have small, light motors. Keep the wheels at 4 N·m.
 
 ### How hard the motors work when shoved
 
-For the best stride of each kind, in the shoved drives that arrived, up and down. The lighter robot has 1.0 kg less on each leg,
+For the best stride of each kind (`now3` and `light4`), in the shoved drives that arrived, up and down. The lighter robot has 1.0 kg less on each leg,
 moved to the hub:
 
 | Joint | RMS, today → lighter | 99% of the time under | What it means |
 |---|---|---|---|
-| Hip | 2.2 → 2.0 N·m | 6.5 → 6.1 N·m | An AK60-6 (3 / 9 N·m, 380 g) may do, without a belt |
-| Elbow | 1.9 → 3.0 N·m | 6.0 → 8.5 N·m | Keep the RobStride 05 with its belt (3.2 / 11 N·m), which has little steady force to spare |
-| Shin | 52 → 58 N | 110 → 123 N | The AK60-6 has plenty to spare |
-| Steering | 0.3 → 0.3 N·m | 0.9 → 2.0 N·m (its limit) | Don't go below 2 N·m yet, despite the table above |
-| Wheel | 0.7 → 0.75 N·m | 2.1 → 2.1 N·m | Keep 4 N·m |
+| Hip | 2.3 → 1.9 N·m | 6.7 → 5.7 N·m | An AK60-6 (3 / 9 N·m, 380 g) may do, without a belt |
+| Elbow | 2.0 → 2.9 N·m | 6.6 → 8.2 N·m | Keep the RobStride 05 with its belt (3.2 / 11 N·m), which has little steady force to spare |
+| Shin | 52 → 58 N | 117 → 122 N | The AK60-6 has plenty to spare |
+| Steering | 0.3 → 0.3 N·m | 1.2 → 1.5 N·m | It still reaches its 2 N·m limit now and then, so don't go below that yet, despite the table above |
+| Wheel | 0.7 → 0.7 N·m | 2.2 → 2.1 N·m | Keep 4 N·m |
 
 - For a moment, hips, elbows, steering and wheels all reach the limits the simulation gives them (12, 10, 2 and 4 N·m), so an AK60-6
   at the hip should be tried in the simulation first.
@@ -134,8 +134,8 @@ moved to the hub:
 | Shin 1.5 times as fast, weight as now | 16.7 s | 14.6 N·m | 7.7 N·m |
 | Both, and shin 1.5 times as fast | 15.9 s | 7.2 N·m | 5.5 N·m |
 
-Lighter legs also make the robot harder to knock over, given strides tuned for them: going down the stairs, 90% of shoved drives
-arrive, against 66% now (see `status.md`). Those strides load the elbow more than this plan does.
+Lighter legs make the robot only a little harder to knock over: with the best stride for each, 117 of 120 shoved drives arrive,
+against 116 now (see `status.md`). Their strides load the elbow more than this plan does.
 
 Less weight gives a little speed by itself. Mostly it makes a faster shin affordable, with gentler loads on hip and elbow. These
 are plans, without balancing, and the weights are guesses.

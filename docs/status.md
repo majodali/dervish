@@ -14,33 +14,40 @@ Updated 19 December 2026, after the move to another computer. Start here.
 
 ## Working
 
-- Planning and driving with weight, up and down stairs and over obstacles. All 104 tests pass.
-- Shoved drives: 65 of 120 arrive (26 of 60 up, 39 of 60 down), and it can fall without a shove. Driving is the weak point, not motor
-  strength.
+- Planning and driving with weight, up and down stairs and over obstacles. All 106 tests pass.
+- Shoved drives: 90 of 120 arrive (34 of 60 up, 56 of 60 down). Going up is the weak point.
 - The tuner now drives each stride up and down before accepting it, and searches again if it never arrives.
 
-## Answered: lighter legs are harder to knock over
+## Answered: why strides failed at the first step
 
-Four strides were tuned for each robot, and each was given the same 120 new shoves, 60 each way. The lighter robot has 1.0 kg less on
-each leg, moved to the hub.
+Two faults fed each other, and both are fixed:
 
-| Arrived, of 60 | Up | Down |
-|---|---|---|
-| Today's weights | 26, 0, 0, 15 | 39, 45, 33, 42 |
-| Lighter legs | 4, 21, 0, 41 | 56, 56, 47, 57 |
+- The first wheel could arrive almost level with the tread, touch it early with about 100 N, and bounce. The planner now brings every
+  wheel down at a slope (`LAND_ABOVE` in `plan.ts`). The tuner never saw this: it scores only steady climbing, where a wheel rises
+  three steps, not one.
+- After a bounce the plan went on as if the wheel were down, carrying the body towards it and tipping the robot the other way. The plan
+  now waits for the robot to settle back (`BOUNCE` in `driver.ts`).
 
-- **Down:** lighter legs arrive 90% of the time, against 66%. The worst lighter stride beats the best of today's, though only just.
-- **Up:** the stride matters more than the weight. Half of the strides hardly ever get past the first step. The best lighter one
-  does much better than the best of today's, but four strides each is too few to be sure the weight is why.
-- The best lighter stride (`light4`) arrives 98 times in 120, against 65 for the one in use (`now0`). It is for a robot that
-  doesn't exist yet, so the app still uses `now0`.
+Four strides for each robot, each given the same 120 shoves, 60 each way. The lighter robot has 1.0 kg less on each leg, moved to the hub.
 
-Earlier 30-drive scores had a flaw: the balancer kept gains worked out for whichever drive asked first, so the order of the drives
-changed the results. That is fixed, and the scores above were made afterwards. Small differences in the older ones mean little.
+| Arrived, of 60 | Up, before | Up, now | Down, before | Down, now |
+|---|---|---|---|---|
+| Today's weights (`now0` to `now3`) | 26, 0, 0, 15 | 34, 25, 9, 58 | 39, 45, 33, 42 | 56, 58, 53, 58 |
+| Lighter legs (`light1` to `light4`) | 4, 21, 0, 41 | 10, 47, 47, 57 | 56, 56, 47, 57 | 58, 59, 58, 60 |
+
+## Answered: lighter legs help less than it seemed
+
+Before those fixes, lighter legs looked much harder to knock over: 90% arrived going down, against 66%. Most of that was the driver
+handling bounces badly. Now it is 98% against 94% going down, and 67% against 53% going up, where strides differ far more than robots
+do. The best stride of each is as good as the other: 116 of 120 for today's weights (`now3`), 117 for lighter legs (`light4`).
+Moving weight inwards still helps speed and the hip (see `prototype.md`), but balance is no longer a strong reason for it.
+
+Scores from before the balancer was fixed, when the order of drives changed the results, are only rough.
 
 ## Next
 
-1. Find out why good-looking strides fail at the first step going up.
+1. Consider using the stride `now3` instead of `now0`: 116 of 120 shoved drives arrive, against 90. Then find out why `light1` and
+   `now2` still fail higher up the stairs.
 2. Try dimensions one at a time: arm lengths, hip range, hub width, wheel size. Shin travel follows from the level hub
    (about 2.8 rises). Tune each with several seeds. Score resilience and flexibility first, then motor load, weight, width,
    clearance, cost and speed. Earlier searches changed several things at once, so they are only hints.

@@ -7,7 +7,7 @@ import { defaultSettings } from '../src/core/motors';
 import { shiftsFor } from '../src/core/momentum';
 import { PlanDriver } from '../src/core/driver';
 import { PhysicsSim } from '../src/core/physics-sim';
-import { makePlan, rollingLegs } from '../src/core/plan';
+import { makePlan, planAt, rollingLegs } from '../src/core/plan';
 import type { RobotState } from '../src/core/kinematics';
 import { strides } from '../src/core/stride-set';
 import { initCollision } from '../src/core/validate';
@@ -96,6 +96,52 @@ describe('gains kept for later', () => {
     };
     expect(await fresh([0.604, 0.6])).toEqual(await fresh([0.6]));
     expect(await fresh([0.596, 0.604])).toEqual(await fresh([0.604]));
+  });
+});
+
+describe('landing on a step', () => {
+  const plan = () => makePlan(COURSES['Up the stairs'] as never, strides);
+
+  it('brings every wheel down at a slope, without skimming', () => {
+    const { poses } = plan();
+    let landings = 0;
+    for (const leg of [0, 1, 2]) poses.forEach(({ feet }, i) => {
+      if (!i || !feet[leg].planted || poses[i - 1].feet[leg].planted) return;
+      landings++;
+      const [x, y, z] = feet[leg].point;
+      for (let j = i - 1; !poses[j].feet[leg].planted; j--) {
+        const [a, b, c] = poses[j].feet[leg].point;
+        const left = Math.hypot(a - x, b - y);
+        if (left > 0.06) break;
+        if (left > 0.02) expect(c - z, `leg ${leg}, ${(left * 1000).toFixed(0)} mm before landing at ${poses[i].s.toFixed(2)} m`).toBeGreaterThan(0.006);
+      }
+    });
+    expect(landings).toBeGreaterThan(6);
+  });
+
+  it('waits when a wheel that has landed bounces off again', () => {
+    const p = plan();
+    const driver = new PlanDriver(d, defaultSettings(), p, true);
+    /** Follows the plan perfectly, but for what the wheels feel. */
+    const follow = (touches: (leg: number) => boolean) => {
+      const { state, feet } = planAt(p, driver.s);
+      driver.act({ body: state.body, legs: state.legs, touching: feet.map((f, leg) => f.planted && touches(leg)), velocity: [0, 0, 0], tipping: [0, 0] }, 1 / 120);
+    };
+    let was = planAt(p, 0).feet;
+    let landed = -1;
+    for (let i = 0; i < 120 * 30 && landed < 0; i++) {
+      follow(() => true);
+      const { feet } = planAt(p, driver.s);
+      landed = feet.findIndex((f, leg) => f.planted && !was[leg].planted);
+      was = feet;
+    }
+    expect(landed).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < 3; i++) follow(() => true);
+    expect(driver.speed).toBeGreaterThan(0.05);
+    for (let i = 0; i < 24; i++) follow((leg) => leg !== landed);
+    expect(driver.speed).toBe(0);
+    for (let i = 0; i < 24; i++) follow(() => true);
+    expect(driver.speed).toBeGreaterThan(0.05);
   });
 });
 

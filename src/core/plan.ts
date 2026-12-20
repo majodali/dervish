@@ -77,6 +77,15 @@ const TALLEST = 0.2;
 const LIFT = 0.19685;
 /** Wheels in the air pass at least this far above what is below them, at each point of their path. */
 const LIFT_CLEAR = 0.05;
+/**
+ * A wheel comes down the last bit at a slope, never skimming: touching early would knock the robot. It is this far above its
+ * landing place until it is about LAND_WITHIN from it, seen from above. Further away than LAND_FROM it may be lower, by
+ * LAND_RISE for each metre, as it is still on its way up.
+ */
+const LAND_ABOVE = 0.012;
+const LAND_WITHIN = 0.03;
+const LAND_FROM = 0.1;
+const LAND_RISE = 1.5;
 /** When stepping over something, the wheel is over its landing place, this far above the thing, at this share of its swing. */
 const DROP_FROM = 0.88;
 const DROP_CLEAR = 0.025;
@@ -323,8 +332,14 @@ function pirouette(d: RobotDesign, c: Crossing, set: StrideSet, problems: string
       const leaving = t - m < 1e-9;
       const planted = leaving || t - m >= swing - 1e-9;
       const on = leaving ? from : to;
+      const [px, py] = [x(t), y(t)];
+      let z = on.z;
+      if (!planted) {
+        const left = Math.hypot(px - x(m + swing), py - y(m + swing));
+        z = Math.max(lifts.get(m)!(t), to.z + LAND_ABOVE * Math.tanh(left / LAND_WITHIN) - LAND_RISE * Math.max(0, left - LAND_FROM));
+      }
       return {
-        point: [x(t), y(t), planted ? on.z : lifts.get(m)!(t)],
+        point: [px, py, z],
         heading: 0,
         planted,
         from: planted ? on.id : from.id,

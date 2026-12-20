@@ -54,6 +54,8 @@ const STEER_GAIN = 15;
 const BODY_GAIN = 5;
 /** How long, in seconds, it goes on as planned on two wheels while a third that is due on the ground hasn't found it. */
 const PATIENCE = 0.15;
+/** How long, in seconds, a wheel that has landed may lose touch, as when it bounces, before the plan waits for the robot to settle back onto it. */
+const BOUNCE = 0.03;
 /** How much harder a standing leg pushes, N, for each m/s that its side of the robot sinks. Without it the robot rocks on its wheels. */
 const STEADY = 1500;
 /** Errors, in metres, at which it begins to slow down, and at which it waits. */
@@ -96,6 +98,8 @@ export class PlanDriver implements Driver {
   private readonly landed: boolean[] = [];
   /** How long it has been feeling for the ground, seconds. */
   private felt = 0;
+  /** How long a wheel that landed, and should stay down, has been off the ground, seconds. */
+  private hung = 0;
 
   /** `balances`: whether the robot has weight, so that it can topple. */
   constructor(private readonly design: RobotDesign, private readonly settings: DriveSettings, readonly plan: Plan, private readonly balances = false) {
@@ -131,7 +135,12 @@ export class PlanDriver implements Driver {
     const pair = this.balances ? pairOf(now, senses.touching) : null;
     const ease = pair ? 1 : Math.max(0, Math.min(1, (WAIT_AT - Math.max(behind, steered)) / (WAIT_AT - SLOW_AT)));
     this.felt = feeling.some(Boolean) ? this.felt + dt : 0;
-    const waiting = this.felt > (pair ? PATIENCE : 0);
+    // A third wheel that has landed but lost touch is waiting for the robot to settle onto it. The plan counts on it, so it
+    // must not go on: it would carry the body towards that wheel, which tips the robot the other way.
+    const soonest = this.target(Math.min(plan.length, this.s + this.speed * STAYS)).feet;
+    const hanging = pair ? now.feet.findIndex((f, leg) => f.planted && soonest[leg].planted && this.landed[leg] && !pair.includes(leg)) : -1;
+    this.hung = hanging < 0 ? 0 : this.hung + dt;
+    const waiting = this.felt > (pair ? PATIENCE : 0) || this.hung > BOUNCE;
     const goal = this.paused || waiting ? 0 : this.limitAt(this.s) * ease;
     const change = this.settings.acceleration * dt;
     // Slowing for an error is as abrupt as it needs to be; the rest is gentle.
@@ -179,10 +188,7 @@ export class PlanDriver implements Driver {
       moved = n.map((v) => v * astray);
       const rolled = leverage[0] * short[0] + leverage[1] * short[1];
       const [wx, wy] = real.tipping;
-      // A third wheel that has landed but lost touch is waiting for the robot to settle onto it.
-      const soonest = this.target(Math.min(plan.length, this.s + this.speed * STAYS)).feet;
-      const waiting = now.feet.findIndex((f, leg) => f.planted && soonest[leg].planted && this.landed[leg] && !standing.includes(leg));
-      const side = waiting < 0 ? 0 : Math.sign([0, 1].reduce((sum, i) => sum + n[i] * (feet[waiting].point[i] - feet[standing[0]].point[i]), 0));
+      const side = hanging < 0 ? 0 : Math.sign([0, 1].reduce((sum, i) => sum + n[i] * (feet[hanging].point[i] - feet[standing[0]].point[i]), 0));
       const speed = this.balancer.act(under, side ? 0 : due, tilt, [wy, -wx], astray, dt, side);
       standing.forEach((leg, k) => {
         catching.set(leg, (speed * leverage[k]) / size);

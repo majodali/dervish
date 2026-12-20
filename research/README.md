@@ -18,7 +18,8 @@ Run one from the repo root with `npm run research -- <name> <arguments>`.
 reads `STEP=file.json` to use another stride for 254 mm treads, and `SEED=101` for other shoves than the usual 30.
 
 `npm run lighter-legs -- 8` runs the comparison described in `docs/status.md`, eight jobs at a time. In its results, the `.score.txt`
-files were made before the balancer was fixed. `more-shoves/` was made after, with `SEED` 101 to 104, and is what the docs report.
+files were made before the balancer was fixed. `more-shoves/` was made after, with `SEED` 101 to 104.
+`steady-landing/` is the same again once wheels landed at a slope and the plan waited for bounces; the docs report both.
 
 `collect.py <folder>` picks the best tuned stride for each tread depth from `<folder>/steps`, ready for `npm run strides`.
 A file `<folder>/collect/over.json` supplies the step-over motion.
