@@ -15,9 +15,14 @@ Updated 19 December 2026, after the move to another computer. Start here.
 ## Working
 
 - Planning and driving with weight, up and down stairs and over obstacles. All 106 tests pass.
-- Shoved drives on the usual stairs: 116 of 120 arrive (58 of 60 each way), with the stride `now3`, in use since 19 December.
-- Weak points, in gentle drives with weight: climbing other treads (9" to 9¾", and 12"), and crossing the low platform, where about
-  half fall at the same place, 2.5 m along.
+- Shoved drives on the usual stairs: 117 of 120 arrive (all 60 up, 57 of 60 down), with the stride `now3`, in use since 19 December.
+- Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
+
+  | 229 mm | 235 | 241 | 248 | 254 | 267 | 280 | 305 | 330 |
+  |---|---|---|---|---|---|---|---|---|
+  | 15 | 13 | 9 | 13 | 18 | 16 | 12 | 17 | 18 |
+
+- Weak points: climbing 241 and 280 mm treads, and crossing the low platform, where about half fall at the same place, 2.5 m along.
 - The tuner now drives each stride up and down before accepting it, and searches again if it never arrives.
 
 ## Answered: why strides failed at the first step
@@ -28,11 +33,14 @@ Two faults fed each other, and both are fixed:
   wheel down at a slope (`LAND_ABOVE` in `plan.ts`). The tuner never saw this: it scores only steady climbing, where a wheel rises
   three steps, not one.
 - After a bounce the plan went on as if the wheel were down, carrying the body towards it and tipping the robot the other way. The plan
-  now waits for the robot to settle back (`BOUNCE` in `driver.ts`).
+  now waits for the robot to settle back (`BOUNCE` in `driver.ts`), but only if the wheel is more than 3 mm up (`LIFTED`). At first it
+  also waited whenever a wheel went light, 20 to 40 times a climb. Braking that often upset the balance, and made 9¼" and 12" treads worse.
 
 Four strides for each robot, each given the same 120 shoves, 60 each way. The lighter robot has 1.0 kg less on each leg, moved to the hub.
 
-| Arrived, of 60 | Up, before | Up, now | Down, before | Down, now |
+Scored before the 3 mm limit was added:
+
+| Arrived, of 60 | Up, before | Up, after | Down, before | Down, after |
 |---|---|---|---|---|
 | Today's weights (`now0` to `now3`) | 26, 0, 0, 15 | 34, 25, 9, 58 | 39, 45, 33, 42 | 56, 58, 53, 58 |
 | Lighter legs (`light1` to `light4`) | 4, 21, 0, 41 | 10, 47, 47, 57 | 56, 56, 47, 57 | 58, 59, 58, 60 |
@@ -58,6 +66,7 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Good to know
 
+- After changing the planner or driver, run `npm run research -- treads`: a change that helps one tread depth can hurt another.
 - Judge balance over many shoved drives: 30 is too few to tell two strides apart. `SEED=101 npm run research -- shoves base 1` gives
   30 different shoves.
 - `prototype.md` covers the build, `training.md` the trained driver, `../research/README.md` the experiments.

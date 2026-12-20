@@ -56,6 +56,8 @@ const BODY_GAIN = 5;
 const PATIENCE = 0.15;
 /** How long, in seconds, a wheel that has landed may lose touch, as when it bounces, before the plan waits for the robot to settle back onto it. */
 const BOUNCE = 0.03;
+/** How far off the ground, in metres, it has to be. Wheels often go light for a moment without leaving it, and stopping for that upsets the balance. */
+const LIFTED = 0.003;
 /** How much harder a standing leg pushes, N, for each m/s that its side of the robot sinks. Without it the robot rocks on its wheels. */
 const STEADY = 1500;
 /** Errors, in metres, at which it begins to slow down, and at which it waits. */
@@ -98,7 +100,7 @@ export class PlanDriver implements Driver {
   private readonly landed: boolean[] = [];
   /** How long it has been feeling for the ground, seconds. */
   private felt = 0;
-  /** How long a wheel that landed, and should stay down, has been off the ground, seconds. */
+  /** How long a wheel that landed, and should stay down, has been lifted off the ground, seconds. */
   private hung = 0;
 
   /** `balances`: whether the robot has weight, so that it can topple. */
@@ -139,7 +141,10 @@ export class PlanDriver implements Driver {
     // must not go on: it would carry the body towards that wheel, which tips the robot the other way.
     const soonest = this.target(Math.min(plan.length, this.s + this.speed * STAYS)).feet;
     const hanging = pair ? now.feet.findIndex((f, leg) => f.planted && soonest[leg].planted && this.landed[leg] && !pair.includes(leg)) : -1;
-    this.hung = hanging < 0 ? 0 : this.hung + dt;
+    // Its height above its place, compared with the standing wheels', with the body as tilted as it is.
+    const above = (leg: number) => footPose(d, { body: real.body, legs: real.legs }, leg).point[2] - now.feet[leg].point[2];
+    const lifted = pair && hanging >= 0 ? above(hanging) - (above(pair[0]) + above(pair[1])) / 2 : 0;
+    this.hung = lifted > LIFTED ? this.hung + dt : 0;
     const waiting = this.felt > (pair ? PATIENCE : 0) || this.hung > BOUNCE;
     const goal = this.paused || waiting ? 0 : this.limitAt(this.s) * ease;
     const change = this.settings.acceleration * dt;

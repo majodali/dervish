@@ -123,9 +123,10 @@ describe('landing on a step', () => {
     const p = plan();
     const driver = new PlanDriver(d, defaultSettings(), p, true);
     /** Follows the plan perfectly, but for what the wheels feel. */
-    const follow = (touches: (leg: number) => boolean) => {
+    const follow = (touches: (leg: number) => boolean, lift = 0) => {
       const { state, feet } = planAt(p, driver.s);
-      driver.act({ body: state.body, legs: state.legs, touching: feet.map((f, leg) => f.planted && touches(leg)), velocity: [0, 0, 0], tipping: [0, 0] }, 1 / 120);
+      const legs = state.legs.map((j, leg) => (touches(leg) ? j : { ...j, slide: j.slide - lift }));
+      driver.act({ body: state.body, legs, touching: feet.map((f, leg) => f.planted && touches(leg)), velocity: [0, 0, 0], tipping: [0, 0] }, 1 / 120);
     };
     let was = planAt(p, 0).feet;
     let landed = -1;
@@ -138,7 +139,10 @@ describe('landing on a step', () => {
     expect(landed).toBeGreaterThanOrEqual(0);
     for (let i = 0; i < 3; i++) follow(() => true);
     expect(driver.speed).toBeGreaterThan(0.05);
-    for (let i = 0; i < 24; i++) follow((leg) => leg !== landed);
+    // Going light without leaving the ground is no reason to stop.
+    for (let i = 0; i < 12; i++) follow((leg) => leg !== landed);
+    expect(driver.speed).toBeGreaterThan(0.05);
+    for (let i = 0; i < 24; i++) follow((leg) => leg !== landed, 0.01);
     expect(driver.speed).toBe(0);
     for (let i = 0; i < 24; i++) follow(() => true);
     expect(driver.speed).toBeGreaterThan(0.05);

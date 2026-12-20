@@ -11,7 +11,8 @@ Run one from the repo root with `npm run research -- <name> <arguments>`.
 | `judge-over` | Does a step-over motion plan cleanly on the test courses? | a tuned `.json` |
 | `duty` | How hard does each motor work on a clean drive? | course name; set `SET` to a stride set such as `src/core/strides.json` |
 | `margin` | How tight are the gaps, and how do they shrink after a shove? | a stride set |
-| `fuzz` | Do random courses plan and drive cleanly? | seed, count |
+| `treads` | Does it get up and down stairs of every tread depth, with weight? Run it after any change to the planner or driver | drives each way, tread depths in metres (both optional); `SEED` gives other nudges |
+| `fuzz` | Do random courses plan and drive cleanly? Without weight, so nothing can fall | seed, count |
 | `one-joint` | Could a leg do with one horizontal joint? (dropped) | see the script |
 
 `shoves` and `where-it-falls` also read `MASSES=carriage,shin,wheel` (kg per leg; what is taken off goes to the hub). `shoves`
@@ -20,6 +21,8 @@ reads `STEP=file.json` to use another stride for 254 mm treads, and `SEED=101` f
 `npm run lighter-legs -- 8` runs the comparison described in `docs/status.md`, eight jobs at a time. In its results, the `.score.txt`
 files were made before the balancer was fixed. `more-shoves/` was made after, with `SEED` 101 to 104.
 `steady-landing/` is the same again once wheels landed at a slope and the plan waited for bounces; the docs report both.
+`lifted-only/` is for the stride `now3` once the plan waited only for wheels that had left the ground. `results/treads` compares the
+tread depths with `SEED` 201 to 203, before and after that change.
 
 `collect.py <folder>` picks the best tuned stride for each tread depth from `<folder>/steps`, ready for `npm run strides`.
 A file `<folder>/collect/over.json` supplies the step-over motion.

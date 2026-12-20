@@ -1,0 +1,2 @@
+235 mm up: 1 of 6 (fell 2.70, fell 2.46, fell 2.69, fell 2.47, stuck 2.69)
+235 mm down: 6 of 6
