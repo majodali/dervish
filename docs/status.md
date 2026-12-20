@@ -15,7 +15,9 @@ Updated 19 December 2026, after the move to another computer. Start here.
 ## Working
 
 - Planning and driving with weight, up and down stairs and over obstacles. All 106 tests pass.
-- Shoved drives: 90 of 120 arrive (34 of 60 up, 56 of 60 down). Going up is the weak point.
+- Shoved drives on the usual stairs: 116 of 120 arrive (58 of 60 each way), with the stride `now3`, in use since 19 December.
+- Weak points, in gentle drives with weight: climbing other treads (9" to 9¾", and 12"), and crossing the low platform, where about
+  half fall at the same place, 2.5 m along.
 - The tuner now drives each stride up and down before accepting it, and searches again if it never arrives.
 
 ## Answered: why strides failed at the first step
@@ -46,8 +48,8 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. Consider using the stride `now3` instead of `now0`: 116 of 120 shoved drives arrive, against 90. Then find out why `light1` and
-   `now2` still fail higher up the stairs.
+1. Tune new strides for the other tread depths. Theirs are older, and were never driven before being accepted. Make the tuner's check
+   stricter first: it accepts a stride that arrives once in five. Find out why the low platform fails.
 2. Try dimensions one at a time: arm lengths, hip range, hub width, wheel size. Shin travel follows from the level hub
    (about 2.8 rises). Tune each with several seeds. Score resilience and flexibility first, then motor load, weight, width,
    clearance, cost and speed. Earlier searches changed several things at once, so they are only hints.

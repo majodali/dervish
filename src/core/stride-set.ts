@@ -1,5 +1,5 @@
 import data from './strides.json';
 import type { StrideSet } from './strides';
 
-/** The strides of "Sliding climb steady hub", made by `npm run strides`. */
+/** The strides of "Sliding climb steady hub", made by `npm run strides`. The one for 254 mm treads is `now3` in research/results/lighter-legs. */
 export const strides = data as unknown as StrideSet;
