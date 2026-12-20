@@ -147,6 +147,29 @@ describe('landing on a step', () => {
     for (let i = 0; i < 24; i++) follow(() => true);
     expect(driver.speed).toBeGreaterThan(0.05);
   });
+
+  it("doesn't slow for a wheel pointing the wrong way if it is about to lift", () => {
+    const p = plan();
+    const at = p.poses.findIndex((q, i) => i > 0 && q.feet.some((f, leg) => !f.planted && p.poses[i - 1].feet[leg].planted));
+    const lifting = p.poses[at].feet.findIndex((f) => !f.planted);
+    const from = p.poses.find((q) => q.time > p.poses[at].time - 0.25)!.s;
+    /** The speed just before the first wheel lifts, with the wheel of this leg turned half a radian too far. */
+    const speedWith = (wrong: number) => {
+      const driver = new PlanDriver(d, defaultSettings(), p, true);
+      const follow = (turned: number) => {
+        const { state, feet } = planAt(p, driver.s);
+        const legs = state.legs.map((j, leg) => (leg === turned ? { ...j, steer: j.steer + 0.5 } : j));
+        driver.act({ body: state.body, legs, touching: feet.map((f) => f.planted), velocity: [0, 0, 0], tipping: [0, 0] }, 1 / 120);
+      };
+      for (let i = 0; i < 120 * 30 && driver.s < from; i++) follow(-1);
+      expect(driver.s).toBeGreaterThanOrEqual(from);
+      for (let i = 0; i < 10; i++) follow(wrong);
+      return driver.speed;
+    };
+    const right = speedWith(-1);
+    expect(speedWith(lifting)).toBeCloseTo(right, 3);
+    expect(speedWith((lifting + 1) % 3)).toBeLessThan(0.8 * right);
+  });
 });
 
 describe('the robot with weight', () => {

@@ -1,0 +1,8 @@
+RES none f2.51 ok ok ok f2.54 ok
+RES none f2.53 f2.53 ok f2.52 ok ok
+RES none f2.52 f2.53 ok f2.54 ok ok
+RES none f2.54 ok f2.54 ok f2.52 f2.53
+RES none ok f2.53 ok f2.54 f2.53 f2.53
+RES none ok f2.53 ok ok f2.53 f2.54
+RES none f2.52 ok ok ok ok f2.53
+RES none ok f2.52 f2.52 f2.53 f2.53 ok

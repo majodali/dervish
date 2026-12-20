@@ -69,7 +69,7 @@ const FEEL_SPEED = 0.12;
 const TURN_ARM = 0.25;
 /** Furthest, in radians, that a wheel turns from its planned heading to get back to its place while the robot balances on it. */
 const ASIDE = 0.35;
-/** A wheel due to lift within this many seconds is no longer one to settle onto. */
+/** A wheel due to lift within this many seconds is no longer one to settle onto, or to wait for while it turns. */
 const STAYS = 0.4;
 /** Motors take about this long to respond, seconds, so commands look this far ahead. */
 const LEAD = 0.022;
@@ -132,7 +132,10 @@ export class PlanDriver implements Driver {
       Math.abs(wrap(now.state.body.yaw - senses.body.yaw)) * TURN_ARM,
       ...now.feet.map((f, leg) => (feeling[leg] ? 0 : Math.hypot(f.point[0] - feet[leg].point[0], f.point[1] - feet[leg].point[1], f.planted ? 0 : f.point[2] - feet[leg].point[2]))),
     );
-    const steered = Math.max(...now.feet.map((f, leg) => (f.planted ? Math.abs(wrap(2 * (f.heading - feet[leg].heading)) / 2) * STEER_ARM : 0)));
+    // A wheel about to lift hardly presses, so it drags little. Slowing for it would spoil the balance on the other two, which
+    // the robot is about to need and which depends on moving as planned.
+    const ahead = this.target(Math.min(plan.length, this.s + this.limitAt(this.s) * STAYS)).feet;
+    const steered = Math.max(...now.feet.map((f, leg) => (f.planted && ahead[leg].planted ? Math.abs(wrap(2 * (f.heading - feet[leg].heading)) / 2) * STEER_ARM : 0)));
     // On two wheels it can't wait: its balance depends on moving as planned.
     const pair = this.balances ? pairOf(now, senses.touching) : null;
     const ease = pair ? 1 : Math.max(0, Math.min(1, (WAIT_AT - Math.max(behind, steered)) / (WAIT_AT - SLOW_AT)));

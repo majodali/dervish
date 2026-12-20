@@ -14,15 +14,16 @@ Updated 19 December 2026, after the move to another computer. Start here.
 
 ## Working
 
-- Planning and driving with weight, up and down stairs and over obstacles. All 106 tests pass.
-- Shoved drives on the usual stairs: 117 of 120 arrive (all 60 up, 57 of 60 down), with the stride `now3`, in use since 19 December.
+- Planning and driving with weight, up and down stairs and over obstacles. All 107 tests pass.
+- Shoved drives on the usual stairs: 119 of 120 arrive (all 60 up, 59 of 60 down), with the stride `now3`, in use since 19 December.
 - Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
 
   | 229 mm | 235 | 241 | 248 | 254 | 267 | 280 | 305 | 330 |
   |---|---|---|---|---|---|---|---|---|
-  | 15 | 13 | 9 | 13 | 18 | 16 | 12 | 17 | 18 |
+  | 15 | 14 | 8 | 12 | 18 | 16 | 13 | 17 | 18 |
 
-- Weak points: climbing 241 and 280 mm treads, and crossing the low platform, where about half fall at the same place, 2.5 m along.
+- Nudged drives over the low platform: 48 of 48 arrive.
+- Weak points: climbing 241, 248 and 280 mm treads.
 - The tuner now drives each stride up and down before accepting it, and searches again if it never arrives.
 
 ## Answered: why strides failed at the first step
@@ -45,6 +46,14 @@ Scored before the 3 mm limit was added:
 | Today's weights (`now0` to `now3`) | 26, 0, 0, 15 | 34, 25, 9, 58 | 39, 45, 33, 42 | 56, 58, 53, 58 |
 | Lighter legs (`light1` to `light4`) | 4, 21, 0, 41 | 10, 47, 47, 57 | 56, 56, 47, 57 | 58, 59, 58, 60 |
 
+## Answered: why the low platform failed
+
+About half the crossings fell 2.5 m along, as the first wheel lifted to step down. Just before lifting, that wheel hardly moves, and
+steering to put right an error of a few millimetres turned it 20 to 30° off. The driver slowed the plan for that, though the robot's
+lean at that moment depends on keeping its speed. It then darted its other wheels aside to catch itself, and sometimes skidded and fell.
+The driver no longer slows for a wheel about to lift (`ahead` in `driver.ts`): 48 of 48 arrive, against 23 before with the same nudges.
+Treating that wheel as already lifted was much worse.
+
 ## Answered: lighter legs help less than it seemed
 
 Before those fixes, lighter legs looked much harder to knock over: 90% arrived going down, against 66%. Most of that was the driver
@@ -57,7 +66,7 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 ## Next
 
 1. Tune new strides for the other tread depths. Theirs are older, and were never driven before being accepted. Make the tuner's check
-   stricter first: it accepts a stride that arrives once in five. Find out why the low platform fails.
+   stricter first: it accepts a stride that arrives once in five.
 2. Try dimensions one at a time: arm lengths, hip range, hub width, wheel size. Shin travel follows from the level hub
    (about 2.8 rises). Tune each with several seeds. Score resilience and flexibility first, then motor load, weight, width,
    clearance, cost and speed. Earlier searches changed several things at once, so they are only hints.

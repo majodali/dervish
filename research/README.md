@@ -23,6 +23,8 @@ files were made before the balancer was fixed. `more-shoves/` was made after, wi
 `steady-landing/` is the same again once wheels landed at a slope and the plan waited for bounces; the docs report both.
 `lifted-only/` is for the stride `now3` once the plan waited only for wheels that had left the ground. `results/treads` compares the
 tread depths with `SEED` 201 to 203, before and after that change.
+`results/about-to-lift` has the same shoves and treads once the driver stopped slowing for a wheel about to lift, and 48 nudged drives
+over the low platform before and after.
 
 `collect.py <folder>` picks the best tuned stride for each tread depth from `<folder>/steps`, ready for `npm run strides`.
 A file `<folder>/collect/over.json` supplies the step-over motion.
