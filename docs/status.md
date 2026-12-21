@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 19 December 2026, after the move to another computer. Start here.
+Updated 20 December 2026, after the move to another computer. Start here.
 
 ## Decided
 
@@ -20,10 +20,10 @@ Updated 19 December 2026, after the move to another computer. Start here.
 
   | 229 mm | 235 | 241 | 248 | 254 | 267 | 280 | 305 | 330 |
   |---|---|---|---|---|---|---|---|---|
-  | 15 | 17 | 18 | 18 | 17 | 18 | 18 | 17 | 18 |
+  | 18 | 18 | 18 | 18 | 17 | 18 | 18 | 17 | 18 |
 
 - Nudged drives over the low platform: 48 of 48 arrive.
-- Weakest: climbing 229 mm treads, whose stride is older and was never driven before being accepted.
+- Weakest: climbing treads under 229 mm, which are narrower than the 10" we design for. At 216 and 222 mm, 10 of 12 arrive.
 - The tuner drives each stride ten times up and ten times down before accepting it, and searches again if fewer than eight arrive either way.
 
 ## Answered: why strides failed at the first step
@@ -58,7 +58,8 @@ Treating that wheel as already lifted was much worse.
 
 Climbing 241, 248 and 280 mm treads, only 8, 12 and 13 of 18 arrived. New strides for 241 and 280 mm, tuned from `now3`, bring all three to
 18 of 18. 248 mm has no stride of its own: it uses a blend of 241 and 254, which works better than any made for it, probably because
-both come from `now3`. The tuner's own score says little about which strides drive well, so make several and choose by driving them.
+both come from `now3`. 229 mm then got a new stride too, also from `now3`: 36 of 36 climbs arrived while choosing it, against 30 for
+the old one, and 235 mm, which blends it with 241, went from 17 to 18 of 18. The tuner's own score says little about which strides drive well, so make several and choose by driving them.
 
 ## Answered: lighter legs help less than it seemed
 
@@ -71,16 +72,15 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. Tune a new stride for 229 mm treads. The ones for 203, 216, 305, 330 and 356 mm are as old, but 305 and 330 climb well; 203 and 216
-   haven't been driven with weight.
-2. Try dimensions one at a time: arm lengths, hip range, hub width, wheel size. Shin travel follows from the level hub
+1. Try dimensions one at a time: arm lengths, hip range, hub width, wheel size. Shin travel follows from the level hub
    (about 2.8 rises). Tune each with several seeds. Score resilience and flexibility first, then motor load, weight, width,
    clearance, cost and speed. Earlier searches changed several things at once, so they are only hints.
-3. Find a light steering motor, and compare the shin motor at the arm's end, the elbow and the hub. Belt stretch is the risk.
-4. Start training (`training.md`). **Needs a yes first:** installing and running MuJoCo.
+2. Find a light steering motor, and compare the shin motor at the arm's end, the elbow and the hub. Belt stretch is the risk.
+3. Start training (`training.md`). **Needs a yes first:** installing and running MuJoCo.
 
 ## Good to know
 
+- The strides for 203, 216, 305, 330 and 356 mm treads are older. 305 and 330 climb well; 203 and 356 haven't been driven with weight.
 - After changing the planner or driver, run `npm run research -- treads`: a change that helps one tread depth can hurt another.
 - Judge balance over many shoved drives: 30 is too few to tell two strides apart. `SEED=101 npm run research -- shoves base 1` gives
   30 different shoves.
