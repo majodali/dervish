@@ -25,6 +25,9 @@ files were made before the balancer was fixed. `more-shoves/` was made after, wi
 tread depths with `SEED` 201 to 203, before and after that change.
 `results/about-to-lift` has the same shoves and treads once the driver stopped slowing for a wheel about to lift, and 48 nudged drives
 over the low platform before and after.
+`results/weak-treads` has the strides in use for 241 and 280 mm treads, what the tuner said of all 18 tried (named by tread depth, starting
+stride and seed), the drives that chose between them, and the same shoves, treads and platform crossings with the chosen ones. `SEED` 401 to 409 are
+more shoves, for the old and new strides alike.
 
 `collect.py <folder>` picks the best tuned stride for each tread depth from `<folder>/steps`, ready for `npm run strides`.
 A file `<folder>/collect/over.json` supplies the step-over motion.

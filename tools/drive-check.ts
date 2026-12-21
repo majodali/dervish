@@ -21,12 +21,14 @@ const DT = 1 / 120;
 /** A drive takes about 30 s; one that takes this long is stuck. */
 const LONGEST = 60;
 /** Whether one drive arrives is partly luck, so each way is driven this often, all but the first with a nudge too small to matter by itself. */
-const DRIVES = 5;
+const DRIVES = 10;
+/** How many of them must arrive. */
+const ENOUGH = 8;
 /** How fast a nudge sets it moving, m/s, and how far along the path, metres. */
 const NUDGE = 0.01;
 const NUDGE_AT = 0.9;
 
-/** How many drives arrive each way, in plain words. A stride is no good if none do; after that going up, it isn't driven down. */
+/** How many drives arrive each way, in plain words. A stride is no good if too few do. It isn't driven on once that is certain. */
 export function tryDriving({ design, stairs: { rise, run }, gait }: Solution): { good: boolean; result: string } {
   const wider = ([least, most]: [number, number], by: number): [number, number] => [least - by, most + by];
   const { slide, yaw } = design.limits;
@@ -46,22 +48,25 @@ export function tryDriving({ design, stairs: { rise, run }, gait }: Solution): {
     const settings = defaultSettings();
     const plan = makePlan(course, set);
     let arrived = 0;
-    for (let i = 0; i < DRIVES; i++) {
+    let driven = 0;
+    for (; driven < DRIVES && driven - arrived <= DRIVES - ENOUGH; driven++) {
+      const i = driven;
+      const angle = (2 * Math.PI * i) / (DRIVES - 1);
       const driver = new PlanDriver(robot, settings, plan, true);
       const sim = new PhysicsSim(robot, course, plan.poses[0].state, settings.motors);
       let nudged = i === 0;
       for (let t = 0; t < LONGEST && !driver.finished && !sim.fallen; t += DT) {
         if (!nudged && driver.s >= NUDGE_AT) {
           nudged = true;
-          sim.push([NUDGE * Math.cos((i * Math.PI) / 2), NUDGE * Math.sin((i * Math.PI) / 2), 0]);
+          sim.push([NUDGE * Math.cos(angle), NUDGE * Math.sin(angle), 0]);
         }
         sim.step(driver.act(sim.senses(), DT), DT);
       }
       if (driver.finished && !sim.fallen) arrived++;
       sim.free();
     }
-    results.push(`${arrived} of ${DRIVES} ${way}`);
-    if (!arrived) return { good: false, result: results.join(', ') };
+    results.push(`${arrived} of ${driven} ${way}`);
+    if (arrived < ENOUGH) return { good: false, result: results.join(', ') };
   }
   return { good: true, result: results.join(', ') };
 }

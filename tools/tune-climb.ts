@@ -30,8 +30,8 @@
  *     --tries=3         searches to make, at most, until one gives a stride that can be driven (see below)
  *     --no-drive        accept the first result without driving it
  *
- * A sliding robot tuned with --level is driven five times up and five times down the stairs, with weight, before its stride
- * is accepted. If it never arrives one of those ways, the search starts again with other random numbers. If no search gives
+ * A sliding robot tuned with --level is driven ten times up and ten times down the stairs, with weight, before its stride
+ * is accepted. If fewer than eight arrive either way, the search starts again with other random numbers. If no search gives
  * a stride that can be driven, nothing is saved.
  * Not with --stand or --ridge, which are not for plain stairs.
  */

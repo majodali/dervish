@@ -1,0 +1,7 @@
+seed 12: cost 2.1539
+  lack (0 = full margin, >1 = impossible): {"yaw":0.04,"elbow":0,"path":0.02,"path overlap":0,"yaw speed":0,"elbow speed":0,"slide speed":0,"steer speed":0,"arm load":0.02,"grip":0.09,"light wheel":0,"leverage":0,"gap":0.2}
+  peak joint speeds, deg/step: yaw 357, elbow 244, slide 1601 mm, steer 849
+  quickest step: 2.03 s
+  sway, mm (forward / side / up): mass 35 / 36 / 25, hub 166 / 72 / 0
+  legs, mm: hip radius 50, 222 + 245 + 556 travel (265 to 821); up to 95 above the hub, two-wheel share 0.56
+  VALID: checked at 400 points per step

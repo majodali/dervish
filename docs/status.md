@@ -15,16 +15,16 @@ Updated 19 December 2026, after the move to another computer. Start here.
 ## Working
 
 - Planning and driving with weight, up and down stairs and over obstacles. All 107 tests pass.
-- Shoved drives on the usual stairs: 119 of 120 arrive (all 60 up, 59 of 60 down), with the stride `now3`, in use since 19 December.
+- Shoved drives on the usual stairs: 372 of 390 arrive (187 of 195 up, 185 of 195 down), with the stride `now3`, in use since 19 December.
 - Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
 
   | 229 mm | 235 | 241 | 248 | 254 | 267 | 280 | 305 | 330 |
   |---|---|---|---|---|---|---|---|---|
-  | 15 | 14 | 8 | 12 | 18 | 16 | 13 | 17 | 18 |
+  | 15 | 17 | 18 | 18 | 17 | 18 | 18 | 17 | 18 |
 
 - Nudged drives over the low platform: 48 of 48 arrive.
-- Weak points: climbing 241, 248 and 280 mm treads.
-- The tuner now drives each stride up and down before accepting it, and searches again if it never arrives.
+- Weakest: climbing 229 mm treads, whose stride is older and was never driven before being accepted.
+- The tuner drives each stride ten times up and ten times down before accepting it, and searches again if fewer than eight arrive either way.
 
 ## Answered: why strides failed at the first step
 
@@ -54,6 +54,12 @@ lean at that moment depends on keeping its speed. It then darted its other wheel
 The driver no longer slows for a wheel about to lift (`ahead` in `driver.ts`): 48 of 48 arrive, against 23 before with the same nudges.
 Treating that wheel as already lifted was much worse.
 
+## Answered: the weak treads needed new strides
+
+Climbing 241, 248 and 280 mm treads, only 8, 12 and 13 of 18 arrived. New strides for 241 and 280 mm, tuned from `now3`, bring all three to
+18 of 18. 248 mm has no stride of its own: it uses a blend of 241 and 254, which works better than any made for it, probably because
+both come from `now3`. The tuner's own score says little about which strides drive well, so make several and choose by driving them.
+
 ## Answered: lighter legs help less than it seemed
 
 Before those fixes, lighter legs looked much harder to knock over: 90% arrived going down, against 66%. Most of that was the driver
@@ -65,8 +71,8 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. Tune new strides for the other tread depths. Theirs are older, and were never driven before being accepted. Make the tuner's check
-   stricter first: it accepts a stride that arrives once in five.
+1. Tune a new stride for 229 mm treads. The ones for 203, 216, 305, 330 and 356 mm are as old, but 305 and 330 climb well; 203 and 216
+   haven't been driven with weight.
 2. Try dimensions one at a time: arm lengths, hip range, hub width, wheel size. Shin travel follows from the level hub
    (about 2.8 rises). Tune each with several seeds. Score resilience and flexibility first, then motor load, weight, width,
    clearance, cost and speed. Earlier searches changed several things at once, so they are only hints.
