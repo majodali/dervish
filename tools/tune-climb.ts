@@ -17,6 +17,7 @@
  *     --run=0.28        tune for this tread depth, metres
  *     --carriage=0.8 --elbow-mass=0.5 --thigh-mass=0.5 --forearm-mass=0.4  masses, kg
  *     --same-robot      change only the motion: dimensions, limits and the two-wheel share stay as they are
+ *     --fit-shin        with --same-robot, still fit a sliding shin's travel to the climb, for arms of a new length
  *     --flush           treat the space under each nosing as solid, so the motion also suits lower steps
  *     --rise=0.1 --stand=0.229 --ridge=0.1  tune for this rise, keeping wheels to the middle `stand` metres of each
  *                       tread, with a ridge this high between treads
@@ -198,7 +199,7 @@ const GAP_MARGIN = number('gap', 0.015);
 /** 0 when every margin is met; worst cases dominate. Also prefers gentle joint motion. */
 function cost(x: number[], report?: (line: string) => void): number {
   apply(x);
-  const fitShin = sliding && !sameRobot;
+  const fitShin = sliding && (!sameRobot || process.argv.includes('--fit-shin'));
   if (fitShin) d.limits.slide = SLIDE_FREE;
   const gait = buildGait(d, stairs, g, motors);
   if (fitShin) {

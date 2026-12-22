@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 20 December 2026, after the move to another computer. Start here.
+Updated 21 December 2026, after the move to another computer. Start here.
 
 ## Decided
 
@@ -61,6 +61,15 @@ Climbing 241, 248 and 280 mm treads, only 8, 12 and 13 of 18 arrived. New stride
 both come from `now3`. 229 mm then got a new stride too, also from `now3`: 36 of 36 climbs arrived while choosing it, against 30 for
 the old one, and 235 mm, which blends it with 241, went from 17 to 18 of 18. The tuner's own score says little about which strides drive well, so make several and choose by driving them.
 
+## Answered: arm length hardly matters on 10" stairs
+
+Seven sizes, each with its thigh and forearm 15% shorter or longer than today's (222 and 245 mm), or both. The arms' weight changed with
+their length; the motors stayed. Each size got six strides tuned for 254 mm treads, with the shin's travel refitted (`--fit-shin`), and its
+best two were driven 36 times up, 24 times down and shoved 120 times. Every finalist made all 24 descents and 34 to 36 climbs, and
+110 to 116 of 120 shoves arrived. Two strides for the same robot differ as much as two sizes do: today's arms scored 110 and 112 with
+new strides, and 117 with `now3`. Speed, sway and arm load hardly change either. So, within 15%, choose arm length for other reasons:
+weight, width, and reach to deep and shallow treads. Results are in `research/results/arm-lengths`.
+
 ## Answered: lighter legs help less than it seemed
 
 Before those fixes, lighter legs looked much harder to knock over: 90% arrived going down, against 66%. Most of that was the driver
@@ -72,7 +81,8 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. Try dimensions one at a time: arm lengths, hip range, hub width, wheel size. Shin travel follows from the level hub
+1. Check that shorter arms still reach 229 and 330 mm treads; if they do, they are lighter and narrower. Then the other dimensions one
+   at a time: hip range, hub width, wheel size. Shin travel follows from the level hub
    (about 2.8 rises). Tune each with several seeds. Score resilience and flexibility first, then motor load, weight, width,
    clearance, cost and speed. Earlier searches changed several things at once, so they are only hints.
 2. Find a light steering motor, and compare the shin motor at the arm's end, the elbow and the hub. Belt stretch is the risk.

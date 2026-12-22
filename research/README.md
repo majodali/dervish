@@ -33,6 +33,11 @@ plans are unchanged. Starting stride `s241` is the one in use for 241 mm. Sixtee
 the seven that did worst on their first 12 climbs were not kept. `courses/` has 12 nudged drives of each course whose plan changed,
 with the old and new strides.
 
+`variant` drives a tuned stride, with the robot of its own file, on the usual 10" stairs: `climbs` or `descents` and a count, or `shoves`
+(15 each way, the same as `shoves` for the same `SEED`). `results/arm-lengths` uses it: `robots/` holds the seven starting points,
+`tuning/` six strides for each (`base_1` and `base_5` came out the same), and `driving/` the drives, 12 climbs with `SEED` 301 for all and the rest for the
+best two of each and `now3`.
+
 `collect.py <folder>` picks the best tuned stride for each tread depth from `<folder>/steps`, ready for `npm run strides`.
 A file `<folder>/collect/over.json` supplies the step-over motion.
 
