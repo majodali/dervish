@@ -140,13 +140,14 @@ against 116 now (see `status.md`). Their strides load the elbow more than this p
 Less weight gives a little speed by itself. Mostly it makes a faster shin affordable, with gentler loads on hip and elbow. These
 are plans, without balancing, and the weights are guesses.
 
-How it could be built:
+How it could be built (ideas only; nothing is chosen yet):
 
 - **Steering:** turn the whole shin instead of only the wheel, from a motor at the top of the shin or further in. The shin then
   slides through a splined pulley. The wheel motor's wires still have to turn with it.
-- **Shin:** a belt from a motor at the elbow or the hub, around the arm's joints.
-- Belts around the joints couple them: moving the arm also moves the shin or turns the wheel. Software can correct that.
-- Long belts stretch, and balancing needs a stiff shin. This is the main risk, and one to measure on the single-leg rig.
+- **Shin:** a motor at the elbow or the hub, linked to the shin by a belt, cable, shaft or screw around the arm's joints.
+- A link around the joints couples them: moving the arm also moves the shin or turns the wheel. Software can correct that.
+- Long belts and cables stretch, and shafts and gears have play, while balancing needs a stiff shin. This is the main risk, and one to
+  measure on the single-leg rig.
 
 ## The hard parts
 

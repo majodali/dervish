@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 21 December 2026, after the move to another computer. Start here.
+Updated 23 December 2026, after the move to another computer. Start here.
 
 ## Decided
 
@@ -11,6 +11,10 @@ Updated 21 December 2026, after the move to another computer. Start here.
 - The upper body comes later. No arms or payload yet.
 - Rules drive the robot for now. A trained driver, and later vision, will replace them. I stopped tuning balance by hand.
 - Stairs: straight, up to 7¾" rise, at least 10" tread, 36" wide.
+- **Dimensions stay as they are** (23 December): arms 222 + 245 mm, mounts 50 mm from the centre, 120 mm wheels, hips ±90°. Within 15%,
+  arm length changes neither success, speed, motor load nor shin travel, and saves only about 0.2 kg. That makes the design versatile:
+  arm length and wheel size can later be changed for a home's landings and doorways, or for rough ground. Speed and simplicity depend
+  on the shin and on where the motors go, not on dimensions.
 
 ## Working
 
@@ -81,11 +85,10 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. Check that shorter arms still reach 229 and 330 mm treads; if they do, they are lighter and narrower. Then the other dimensions one
-   at a time: hip range, hub width, wheel size. Shin travel follows from the level hub
-   (about 2.8 rises). Tune each with several seeds. Score resilience and flexibility first, then motor load, weight, width,
-   clearance, cost and speed. Earlier searches changed several things at once, so they are only hints.
-2. Find a light steering motor, and compare the shin motor at the arm's end, the elbow and the hub. Belt stretch is the risk.
+1. **Decide where the steering and shin motors go, and what links them to their joints.** Nothing is chosen yet. Belts were one idea
+   (`prototype.md`); gears, shafts, cables and screws are others. List the options for each motor, then test in the simulation what
+   matters: weight at the end of the arm, play and stretch, and how a joint's motion is coupled to others. Then decide.
+2. Find a light steering motor to suit that layout.
 3. Start training (`training.md`). **Needs a yes first:** installing and running MuJoCo.
 
 ## Good to know
