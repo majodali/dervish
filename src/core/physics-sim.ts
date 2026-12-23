@@ -2,7 +2,8 @@
  * The robot with weight, momentum, grip and motors of limited strength, simulated by Rapier. It obeys the same
  * commands as `RobotSim`, so a driver can be tried on either.
  *
- * Each leg is five bodies: thigh, forearm, shin, fork and wheel, joined without play. Motors are torques on the joints.
+ * Each leg is five bodies: thigh, forearm, shin, fork and wheel, joined without play. Motors are torques on the joints, or, if given
+ * `links`, on a rotor joined to the shin or the steering by a spring with play, as a belt, cable or gears would be.
  * Everything can hit floors, steps and walls, but robot parts pass through each other; `validate` finds that.
  */
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -27,6 +28,19 @@ export const HOLD = {
   yaw: [20, 800], elbow: [14, 500], slide: [1000, 60000], steer: [0.3, 8], drive: [0.6, 8],
 } as const;
 type Motor = keyof typeof HOLD;
+
+/**
+ * What joins a motor to its joint, if not rigidly: stiffness (N/m for the slide, N m/rad for steering), play (m or rad, the whole
+ * gap) and the rotor's inertia as felt at the joint (kg, or kg m²). The motor holds its own position, as its encoder would.
+ */
+export interface Link { stiffness: number; play: number; rotor: number }
+// The link's push reaches the joint once per tick, so very stiff links on light joints go unstable: keep the slide under about 1000 N/mm
+// and steering under about 1000 N m/rad.
+export type Links = Partial<Record<'slide' | 'steer', Link>>;
+/** Damping of the link itself, as a share of critical. */
+const LINK_DAMPING = 0.05;
+/** The rotor is stepped this often per tick, so a stiff link stays stable. */
+const ROTOR_STEPS = 16;
 const MOTORS = Object.keys(HOLD) as Motor[];
 /** Furthest a motor's target may run ahead of where it is: beyond this it just pushes as hard as it can. */
 const AHEAD = { yaw: 0.15, elbow: 0.15, slide: 0.03, steer: 0.5, drive: 0.5 };
@@ -50,6 +64,8 @@ interface Leg {
   joints: LegJoints;
   rolled: number;
   targets: Record<Motor, number>;
+  /** Where each linked motor's rotor is, and how fast it turns, measured as its joint is. */
+  rotors: Partial<Record<'slide' | 'steer', { at: number; speed: number }>>;
 }
 
 export class PhysicsSim {
@@ -74,7 +90,7 @@ export class PhysicsSim {
 
   constructor(
     private readonly design: RobotDesign, real: Pick<Course, 'stairs' | 'boxes'>, state: RobotState,
-    private readonly motors: MotorLimits, private readonly strength: MotorStrength = STRENGTH,
+    private readonly motors: MotorLimits, private readonly strength: MotorStrength = STRENGTH, private readonly links: Links = {},
   ) {
     const d = design;
     this.world = makeCourse(real);
@@ -132,7 +148,9 @@ export class PhysicsSim {
       const shin = rod(q.ankle, q.axle, mass.shin, 0, d.shinRadius);
       // A quarter of the wheel's mass is the fork, which doesn't roll.
       const [m, r2] = [mass.wheel, d.wheelRadius ** 2];
-      const fork = body(q.axle, m / 4, q.axle, [(m / 8) * r2, (m / 8) * r2 + STEER_ROTOR, (m / 8) * r2], upright);
+      // A linked steering motor has its own rotor.
+      const rotor = links.steer ? 0 : STEER_ROTOR;
+      const fork = body(q.axle, m / 4, q.axle, [(m / 8) * r2, (m / 8) * r2 + rotor, (m / 8) * r2], upright);
       const wheel = body(q.axle, (m * 3) / 4, q.axle, [(m * 3 * r2) / 16, (m * 3 * r2) / 8, (m * 3 * r2) / 16], rotWithY(q.axleDir));
       join(RAPIER.JointData.revolute(at(this.hub, q.hip), none, up), this.hub, thigh);
       join(RAPIER.JointData.revolute(at(thigh, q.knee), none, up), thigh, forearm);
@@ -149,6 +167,7 @@ export class PhysicsSim {
       return {
         thigh, forearm, shin, fork, wheel, tyre: tyre!, axle: q.axleDir, joints, rolled: 0,
         targets: { yaw: joints.yaw, elbow: joints.elbow, slide: joints.slide, steer: joints.steer, drive: 0 },
+        rotors: Object.fromEntries((['slide', 'steer'] as const).filter((n) => links[n]).map((n) => [n, { at: joints[n], speed: 0 }])),
       };
     });
     this.bodies = [this.hub, ...this.legs.flatMap((l) => [l.thigh, l.forearm, l.shin, l.fork, l.wheel])];
@@ -197,23 +216,57 @@ export class PhysicsSim {
       yaw: between(hub, thigh, up), elbow: between(thigh, forearm, up), slide: sliding, steer: between(shin, fork, up), drive: between(fork, wheel, axle),
     };
     const positions: Record<Motor, number> = { yaw: leg.joints.yaw, elbow: leg.joints.elbow, slide: leg.joints.slide, steer: leg.joints.steer, drive: leg.rolled };
+    // The joint, before a linked motor is put in its place.
+    const joint = { slide: { at: positions.slide, speed: speeds.slide }, steer: { at: positions.steer, speed: speeds.steer } };
+    for (const name of ['slide', 'steer'] as const) {
+      const rotor = leg.rotors[name];
+      if (rotor) [positions[name], speeds[name]] = [rotor.at, rotor.speed];
+    }
     const r = this.design.wheelRadius;
+    const wanted = {} as Record<Motor, number>;
     for (const name of MOTORS) {
       const most = name === 'drive' ? this.motors.drive / r : this.motors[name];
-      const wanted = Math.max(-most, Math.min(most, name === 'drive' ? c.drive / r : c[name]));
-      const target = leg.targets[name] + wanted * TICK;
+      wanted[name] = Math.max(-most, Math.min(most, name === 'drive' ? c.drive / r : c[name]));
+      const target = leg.targets[name] + wanted[name] * TICK;
       leg.targets[name] = Math.max(positions[name] - AHEAD[name], Math.min(positions[name] + AHEAD[name], target));
       const [onSpeed, onPosition] = HOLD[name];
       const known = name === 'steer' ? 0 : c.effort[name];
       const strongest = this.strength[name];
-      const effort = known + onSpeed * (wanted - speeds[name]) + onPosition * (leg.targets[name] - positions[name]);
+      const effort = known + onSpeed * (wanted[name] - speeds[name]) + onPosition * (leg.targets[name] - positions[name]);
       this.efforts[k][name] = Math.max(-strongest, Math.min(strongest, effort));
     }
     const twist = (a: RAPIER.RigidBody, b: RAPIER.RigidBody, axis: Vec3, torque: number) => {
       b.addTorque(vec(scale(axis, torque)), true);
       a.addTorque(vec(scale(axis, -torque)), true);
     };
-    const e = this.efforts[k];
+    // What reaches the joint: the motor's own effort, or what its link passes on.
+    const e = { ...this.efforts[k] };
+    for (const name of ['slide', 'steer'] as const) {
+      const rotor = leg.rotors[name];
+      const link = this.links[name];
+      if (!rotor || !link) continue;
+      const damping = LINK_DAMPING * 2 * Math.sqrt(link.stiffness * link.rotor);
+      const h = TICK / ROTOR_STEPS;
+      let passed = 0;
+      const [onSpeed, onPosition] = HOLD[name];
+      const strongest = this.strength[name];
+      const pushing = name === 'steer' ? 0 : c.effort[name];
+      let given = 0;
+      for (let i = 0; i < ROTOR_STEPS; i++) {
+        // The motor's own control runs far faster than the simulation, so it is worked out again at each of the rotor's steps.
+        const effort = Math.max(-strongest, Math.min(strongest, pushing + onSpeed * (wanted[name] - rotor.speed) + onPosition * (leg.targets[name] - rotor.at)));
+        const stretch = rotor.at - (joint[name].at + joint[name].speed * h * i);
+        const gap = link.play / 2;
+        const spring = Math.abs(stretch) <= gap ? 0 : link.stiffness * (stretch - Math.sign(stretch) * gap);
+        const force = spring + (spring ? damping * (rotor.speed - joint[name].speed) : 0);
+        rotor.speed += ((effort - force) / link.rotor) * h;
+        given += effort / ROTOR_STEPS;
+        rotor.at += rotor.speed * h;
+        passed += force / ROTOR_STEPS;
+      }
+      e[name] = passed;
+      this.efforts[k][name] = given;
+    }
     twist(this.hub, leg.thigh, up, e.yaw);
     twist(leg.thigh, leg.forearm, up, e.elbow);
     twist(leg.shin, leg.fork, up, e.steer);

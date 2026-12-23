@@ -146,8 +146,9 @@ How it could be built (ideas only; nothing is chosen yet):
   slides through a splined pulley. The wheel motor's wires still have to turn with it.
 - **Shin:** a motor at the elbow or the hub, linked to the shin by a belt, cable, shaft or screw around the arm's joints.
 - A link around the joints couples them: moving the arm also moves the shin or turns the wheel. Software can correct that.
-- Long belts and cables stretch, and shafts and gears have play, while balancing needs a stiff shin. This is the main risk, and one to
-  measure on the single-leg rig.
+- Long belts and cables stretch, and shafts and gears have play, while balancing needs a stiff shin: at least 200 N/mm and at most
+  0.5 mm of play from motor to wheel, by the simulation (see `status.md`). Steering is far more forgiving. Measure both on the
+  single-leg rig.
 
 ## The hard parts
 

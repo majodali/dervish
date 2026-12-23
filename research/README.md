@@ -38,6 +38,9 @@ with the old and new strides.
 `tuning/` six strides for each (`base_1` and `base_5` came out the same), and `driving/` the drives, 12 climbs with `SEED` 301 for all and the rest for the
 best two of each and `now3`.
 
+`results/links` holds the shoves (`SEED` 101 to 104) with the shin or steering joined by a spring with play. Each name gives the joint, its
+stiffness (N/mm or N m/rad), play (mm or degrees) and, where not the usual 0.5 kg or 0.003 kg m², the rotor. The rigid scores are in `results/weak-treads`.
+
 `collect.py <folder>` picks the best tuned stride for each tread depth from `<folder>/steps`, ready for `npm run strides`.
 A file `<folder>/collect/over.json` supplies the step-over motion.
 

@@ -65,6 +65,21 @@ Climbing 241, 248 and 280 mm treads, only 8, 12 and 13 of 18 arrived. New stride
 both come from `now3`. 229 mm then got a new stride too, also from `now3`: 36 of 36 climbs arrived while choosing it, against 30 for
 the old one, and 235 mm, which blends it with 241, went from 17 to 18 of 18. The tuner's own score says little about which strides drive well, so make several and choose by driving them.
 
+## Answered: how stiff the shin and steering must be
+
+The simulation can now join the shin and steering motors to their joints by a spring with play, as a cable, belt or gears would
+(`Links` in `physics-sim.ts`; `LINK=` in `research/shoves.ts`). With the usual 120 shoves, against 115 for a rigid joint:
+
+- **Shin:** 400, 200 and 100 N/mm give 114, 113 and 112; 70 gives 104 and 50 only 81. Play hurts descents most: 0.5 mm gives 110, 1 mm 98,
+  4 mm 76. A heavier rotor, as felt at the shin, needs a stiffer link: 2 kg is fine at 200 N/mm (113) but not at 100 (83).
+- **Steering:** forgiving. 10 N m/rad gives 112, 3 N m/rad 108; 8° of play still gives 110.
+
+So, with about twice the margin: **shin at least 200 N/mm and at most 0.5 mm of play; steering at least 10 N m/rad and up to about 4°
+of play**, for the whole path from motor to wheel. Steering can move inwards by almost any link. For the shin, steel cable in a tensioned
+loop looks stiff enough from the elbow, and only just from the hub; plain timing belts look too soft, and gears or splines need to be
+anti-backlash. Pulley blocks multiply the rotor's felt inertia by the square of their advantage, so the shin motor's rotor inertia,
+from its datasheet, decides how much advantage is safe. The rule-based driver, on 10" stairs; results in `research/results/links`.
+
 ## Answered: arm length hardly matters on 10" stairs
 
 Seven sizes, each with its thigh and forearm 15% shorter or longer than today's (222 and 245 mm), or both. The arms' weight changed with
@@ -85,9 +100,9 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. **Decide where the steering and shin motors go, and what links them to their joints.** Nothing is chosen yet. Belts were one idea
-   (`prototype.md`); gears, shafts, cables and screws are others. List the options for each motor, then test in the simulation what
-   matters: weight at the end of the arm, play and stretch, and how a joint's motion is coupled to others. Then decide.
+1. **Decide where the steering and shin motors go, and what links them to their joints.** Nothing is chosen yet. The limits on stiffness
+   and play are known (above). Next: weigh each layout in the simulation (weight at the hub, the elbow or the end of the arm), and find
+   the shin motor's rotor inertia. Then decide.
 2. Find a light steering motor to suit that layout.
 3. Start training (`training.md`). **Needs a yes first:** installing and running MuJoCo.
 

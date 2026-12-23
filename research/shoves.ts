@@ -2,7 +2,7 @@
 import { COURSES } from '../src/core/courses';
 import { PlanDriver } from '../src/core/driver';
 import { STRENGTH, defaultSettings } from '../src/core/motors';
-import { PhysicsSim } from '../src/core/physics-sim';
+import { PhysicsSim, type Links } from '../src/core/physics-sim';
 import { makePlan } from '../src/core/plan';
 import { strides } from '../src/core/stride-set';
 import { initCollision } from '../src/core/validate';
@@ -11,6 +11,11 @@ await initCollision();
 const M = process.env.MASSES ? process.env.MASSES.split(',').map(Number) : undefined; if (M) { const m = strides.design.mass, [carriage, shin, wheel] = M; m.hub += 3 * (m.carriage + m.shin + m.wheel - carriage - shin - wheel); Object.assign(m, { carriage, shin, wheel }); }
 import { readFileSync } from 'node:fs';
 if (process.env.STEP) { const g = JSON.parse(readFileSync(process.env.STEP, 'utf8')).gait, at = strides.steps.find((x: any) => Math.abs(x.run - 0.254) < 1e-6)!; at.gait = g; }
+// LINK=slide:200:1:1,steer:30:2:0.003 joins the shin and steering motors by links: N/mm, mm of play and kg of rotor; N m/rad, degrees and kg m².
+const links: Links = Object.fromEntries((process.env.LINK ?? '').split(',').filter(Boolean).map((part) => {
+  const [name, stiffness, play, rotor] = part.split(':'); const slide = name === 'slide';
+  return [name, { stiffness: Number(stiffness) * (slide ? 1000 : 1), play: Number(play) * (slide ? 0.001 : Math.PI / 180), rotor: Number(rotor) }];
+}));
 const [joint, times] = [process.argv[2], Number(process.argv[3])], names = ['yaw', 'elbow', 'slide', 'steer', 'drive'] as const;
 const strength: any = { ...STRENGTH }; for (const n of names) if (joint === n || joint === 'all') strength[n] *= times;
 const s = defaultSettings(), random = mulberry32(Number(process.env.SEED ?? 7)), dt = 1 / 120, out: string[] = []; let arrived = [0, 0];
@@ -19,7 +24,7 @@ const ways = ['Up the stairs', 'Down the stairs'].map((c) => ({ course: COURSES[
 for (let i = 0; i < 15; i++) {
   const at = 0.9 + 2.8 * random(), angle = 2 * Math.PI * random(), size = 0.05 + 0.1 * random(), turn = 0.4 * (random() - 0.5);
   ways.forEach(({ course, plan }, w) => {
-    const dr = new PlanDriver(strides.design, s, plan, true), sim: any = new PhysicsSim(strides.design, course, plan.poses[0].state, s.motors, strength);
+    const dr = new PlanDriver(strides.design, s, plan, true), sim: any = new PhysicsSim(strides.design, course, plan.poses[0].state, s.motors, strength, links);
     let pushed = false, t = 0, was: any = null; const e: any = {}, v: any = {}; for (const n of names) { e[n] = []; v[n] = []; }
     for (; t < 45 && !dr.finished && !sim.fallen; t += dt) {
       if (!pushed && dr.s >= at) { pushed = true; sim.push([size * Math.cos(angle), size * Math.sin(angle), turn]); }
