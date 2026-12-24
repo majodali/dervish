@@ -1,0 +1,2 @@
+shoves: 29 of 30 (up stuck 3.03)
+  time 29.6 s | yaw rms 2.12 99% 5.90 peak 12.0 | elbow rms 2.05 99% 6.35 peak 10.0 | slide rms 52.49 99% 119.00 peak 227.4 | steer rms 0.30 99% 1.23 peak 2.0 | drive rms 0.76 99% 2.10 peak 4.0

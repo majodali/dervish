@@ -1,0 +1,1 @@
+climbs: 0 of 12 (fell 1.85, stuck 1.85, fell 1.78, fell 2.01, fell 1.85, fell 1.78, fell 1.77, fell 1.85, fell 1.90, fell 1.77, fell 1.78, stuck 1.85)

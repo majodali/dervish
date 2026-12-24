@@ -41,6 +41,10 @@ best two of each and `now3`.
 `results/links` holds the shoves (`SEED` 101 to 104) with the shin or steering joined by a spring with play. Each name gives the joint, its
 stiffness (N/mm or N m/rad), play (mm or degrees) and, where not the usual 0.5 kg or 0.003 kg m², the rotor. The rigid scores are in `results/weak-treads`.
 
+`results/layouts` has the twelve motor layouts: `robots/` their masses, `tuning/` five strides each, and `driving/` 12 climbs of all of them
+(`SEED` 301), then more climbs, descents and shoves for the best two of each. `variant` now also prints the mean time of the drives
+that arrive and how hard each motor worked in them, and reads `LINK` as `shoves` does.
+
 `collect.py <folder>` picks the best tuned stride for each tread depth from `<folder>/steps`, ready for `npm run strides`.
 A file `<folder>/collect/over.json` supplies the step-over motion.
 

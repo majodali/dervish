@@ -1,0 +1,2 @@
+climbs: 2 of 12 (fell 1.78, stuck 1.85, fell 1.79, fell 1.91, fell 1.77, fell 1.78, fell 1.79, fell 1.85, fell 1.78, fell 1.77)
+  time 31.4 s | yaw rms 2.43 99% 9.95 peak 12.0 | elbow rms 2.41 99% 8.44 peak 10.0 | slide rms 57.62 99% 134.27 peak 329.4 | steer rms 0.37 99% 2.00 peak 2.0 | drive rms 0.76 99% 1.92 peak 4.0

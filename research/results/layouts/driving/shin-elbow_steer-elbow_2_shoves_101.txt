@@ -1,0 +1,2 @@
+shoves: 26 of 30 (up fell 2.21, down fell 2.09, up fell 1.95, up fell 1.75)
+  time 29.3 s | yaw rms 2.08 99% 6.06 peak 12.0 | elbow rms 2.03 99% 6.50 peak 10.0 | slide rms 55.84 99% 126.37 peak 249.7 | steer rms 0.29 99% 1.10 peak 2.0 | drive rms 0.76 99% 2.09 peak 4.0

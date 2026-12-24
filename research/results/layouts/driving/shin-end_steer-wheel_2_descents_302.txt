@@ -1,0 +1,2 @@
+descents: 12 of 12
+  time 30.0 s | yaw rms 2.30 99% 6.56 peak 9.7 | elbow rms 2.03 99% 6.54 peak 10.0 | slide rms 51.34 99% 114.72 peak 147.0 | steer rms 0.27 99% 0.89 peak 2.0 | drive rms 0.78 99% 2.24 peak 4.0

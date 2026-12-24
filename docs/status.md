@@ -65,6 +65,29 @@ Climbing 241, 248 and 280 mm treads, only 8, 12 and 13 of 18 arrived. New stride
 both come from `now3`. 229 mm then got a new stride too, also from `now3`: 36 of 36 climbs arrived while choosing it, against 30 for
 the old one, and 235 mm, which blends it with 241, went from 17 to 18 of 18. The tuner's own score says little about which strides drive well, so make several and choose by driving them.
 
+## Answered: where the motors go matters little for driving
+
+Twelve layouts: the shin motor (0.5 kg, a guess) at the end of the arm, the elbow or the hub, and the steering motor (0.4 kg) at the
+wheel, the top of the shin, the elbow or the hub. The total weight stays 16.5 kg. Each got five strides tuned for 254 mm treads, and its
+best two were driven 36 times up, 24 times down and shoved 120 times, with rigid joints. The best stride of each:
+
+| Shin motor at | Steering at | Climbs, of 36 | Shoves, of 120 | Climb | Hip, 99% |
+|---|---|---|---|---|---|
+| End of arm | Wheel (as now) | 36 | 117 | 29.6 s | 6.7 N m |
+| End of arm | Top of shin | 36 | 117 | 30.4 s | 6.6 N m |
+| End of arm | Hub | 35 | 113 | 28.9 s | 5.3 N m |
+| Elbow | Wheel | 35 | 116 | 30.5 s | 6.0 N m |
+| Elbow | Hub | 36 | 114 | 29.0 s | 5.3 N m |
+| Hub | Top of shin | 34 | 115 | 28.5 s | 5.3 N m |
+| Hub | Elbow | 36 | 115 | 29.4 s | 5.4 N m |
+
+The rest score no better (end/elbow 116, elbow/elbow 114, elbow/top 110, hub/hub 110, hub/wheel 105). Every finalist made all 24 descents
+but two, which made 23. Moving both motors inwards trims the hip's load by about a fifth and a climb by a second or so; the elbow and shin
+work as hard as before. The tuner also finds fewer good strides for light legs: it steps faster, and more of its strides fall over. With
+links that only just meet the limits above, the inward layouts would lose a little more. So placement should be chosen for how simple
+and stiff the build is, not for how it drives, which puts in question the decision to move weight inwards. Results are in
+`research/results/layouts`.
+
 ## Answered: how stiff the shin and steering must be
 
 The simulation can now join the shin and steering motors to their joints by a spring with play, as a cable, belt or gears would
@@ -101,8 +124,7 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 ## Next
 
 1. **Decide where the steering and shin motors go, and what links them to their joints.** Nothing is chosen yet. The limits on stiffness
-   and play are known (above). Next: weigh each layout in the simulation (weight at the hub, the elbow or the end of the arm), and find
-   the shin motor's rotor inertia. Then decide.
+   and play are known, and placement hardly changes how it drives (both above). So decide by how simple, stiff and light each build is.
 2. Find a light steering motor to suit that layout.
 3. Start training (`training.md`). **Needs a yes first:** installing and running MuJoCo.
 

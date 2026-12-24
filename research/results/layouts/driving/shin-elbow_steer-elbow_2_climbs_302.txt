@@ -1,0 +1,2 @@
+climbs: 10 of 12 (fell 2.22, fell 1.96)
+  time 30.5 s | yaw rms 2.19 99% 6.35 peak 12.0 | elbow rms 2.00 99% 5.62 peak 10.0 | slide rms 56.30 99% 127.31 peak 334.8 | steer rms 0.31 99% 1.46 peak 2.0 | drive rms 0.77 99% 1.91 peak 4.0
