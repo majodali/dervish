@@ -7,7 +7,7 @@ import { PlanDriver } from '../core/driver';
 import { STRENGTH, defaultSettings } from '../core/motors';
 import { footPose } from '../core/kinematics';
 import { DEG, sub, type Vec3 } from '../core/math';
-import { robotParts } from '../core/parts';
+import { TODAYS_LAYOUT, motorParts, robotParts, type MotorLayout } from '../core/parts';
 import { PhysicsSim } from '../core/physics-sim';
 import type { Plan } from '../core/plan';
 import { RobotSim } from '../core/robot-sim';
@@ -28,7 +28,9 @@ const TYRE_GIVE = 0.0015;
 /** Control steps per second. */
 const RATE = 120;
 
-const options = { course: 'Up the stairs' as CourseName, follow: true, com: true, clearance: true, trails: true, error: 0, push: 0.15, pace: 1, weight: true };
+const options = { course: 'Up the stairs' as CourseName, follow: true, com: true, clearance: true, trails: true, error: 0, push: 0.15, pace: 1, weight: true, motors: true, seeThrough: true };
+/** Where the shin and steering motors are drawn. The simulated robot's weights don't change with it. */
+const layout: MotorLayout = { ...TODAYS_LAYOUT };
 /** What the robot sees. The real steps may differ a little. */
 const course: Course = structuredClone(COURSES[options.course]) as Course;
 let plan: Plan | null = null;
@@ -282,6 +284,10 @@ function buildPanel() {
   display.add(options, 'trails').name('Wheel trails').onChange(drawPaths);
   display.add(options, 'com').name('Centre of mass').onChange(refresh);
   display.add(options, 'clearance').name('Closest gap').onChange(refresh);
+  display.add(options, 'motors').name('Motors').onChange(refresh);
+  display.add(options, 'seeThrough').name('See into the hub').onChange(refresh);
+  display.add(layout, 'shin', { 'End of the arm': 'end', Elbow: 'elbow', Hub: 'hub' }).name('Shin motor at').onChange(refresh);
+  display.add(layout, 'steer', { Wheel: 'wheel', 'Top of the shin': 'top', Elbow: 'elbow', Hub: 'hub' }).name('Steering motor at').onChange(refresh);
   display.close();
   showBoxControls();
 }
@@ -397,7 +403,9 @@ function refresh() {
     if (sim instanceof PhysicsSim) report.violations = report.violations.filter((v) => !(v.depth! < TYRE_GIVE && v.parts.length === 1 && v.parts[0].endsWith('wheel')));
     if (report.closest) worst.gap = Math.min(worst.gap, report.closest.distance);
     for (const v of report.violations) worst.problems.add(v.message);
+    view.seeThroughHub = options.motors && options.seeThrough;
     view.setRobot(robotParts(design, sim.state), report, options);
+    view.setMotors(options.motors ? motorParts(design, sim.state, layout) : []);
     marker.style.left = `${(100 * driver.s) / Math.max(1e-9, driver.plan.length)}%`;
     clock.textContent = `${time.toFixed(1)} s`;
   }
@@ -417,6 +425,8 @@ window.addEventListener('keydown', (e) => {
 buildPanel();
 buildProgress();
 replan();
+// For scripted renderings.
+Object.assign(globalThis, { dervish: { view, options, layout, refresh, go, get sim() { return sim; }, get driver() { return driver; } } });
 
 let lastFrame = performance.now();
 let owed = 0;

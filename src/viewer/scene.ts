@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { toQuat, type Vec3 } from '../core/math';
-import type { Part, Shape, Solid } from '../core/parts';
+import type { MotorKind, MotorPart, Part, Shape, Solid } from '../core/parts';
 import type { Obstacle } from '../core/stairs';
 import type { Report } from '../core/validate';
 
@@ -10,6 +10,10 @@ export const LEG_COLOURS = ['#2f6fde', '#e08a1e', '#2a9d62', '#9b51c9', '#c94f7c
 const HUB_COLOUR = '#5a6675';
 export const BAD_COLOUR = '#e02b20';
 const POINT_PICK_PIXELS = 10;
+/** Motors are drawn metallic, each kind with its own shade; belts and cables dark. */
+export const MOTOR_COLOURS: Record<MotorKind, string> = {
+  hip: '#c7ccd3', elbow: '#c7ccd3', shin: '#e8c547', steer: '#e0673a', drive: '#9aa3ad', link: '#1e2227',
+};
 
 /** What the drag handles are attached to: a leg index, the body, a point of the path being edited, or nothing. */
 export type Selection = number | 'body' | { point: number } | null;
@@ -57,6 +61,9 @@ export class SceneView {
   private readonly points = new THREE.Group();
   private selectedPoint: number | null = null;
   private robot: RobotMesh[] = [];
+  private readonly motors = new THREE.Group();
+  /** Draw the hub see-through, to show the motors inside it. */
+  seeThroughHub = false;
   private readonly comMarker: THREE.Mesh;
   private readonly comLine: THREE.Line;
   private readonly clearanceLine: THREE.Line;
@@ -72,7 +79,7 @@ export class SceneView {
     this.gizmo = new TransformControls(this.camera, this.renderer.domElement);
     this.gizmo.setSize(0.8);
     this.gizmo.addEventListener('dragging-changed', (e) => { this.orbit.enabled = !e.value; });
-    this.scene.add(this.handle, this.gizmo.getHelper(), this.stairs, this.paths, this.points);
+    this.scene.add(this.handle, this.gizmo.getHelper(), this.stairs, this.paths, this.points, this.motors);
 
     const sun = this.sun;
     this.lightAt([0, 0, 0]);
@@ -169,6 +176,15 @@ export class SceneView {
     this.orbit.update();
   }
 
+  /** Put the camera here, looking at that, for renderings. */
+  setCamera(position: Vec3, target: Vec3, fov = 40) {
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.orbit.target.set(...target);
+    this.camera.position.set(...position);
+    this.orbit.update();
+  }
+
   /** Move the camera along with the robot without changing the viewing angle. */
   follow(delta: Vec3) {
     const by = new THREE.Vector3(...delta);
@@ -259,6 +275,10 @@ export class SceneView {
       place(entry.mesh, part);
       const base = part.leg < 0 ? HUB_COLOUR : part.link === 'wheel' ? '#2b3138' : LEG_COLOURS[part.leg % LEG_COLOURS.length];
       entry.mesh.material.color.set(bad.has(part.name) ? BAD_COLOUR : base);
+      const clear = this.seeThroughHub && part.leg < 0;
+      entry.mesh.material.transparent = clear;
+      entry.mesh.material.opacity = clear ? 0.35 : 1;
+      entry.mesh.material.depthWrite = !clear;
     });
 
     const { com, support } = report.balance;
@@ -274,6 +294,32 @@ export class SceneView {
     const c = report.closest;
     this.clearanceLine.visible = show.clearance && c !== null;
     if (c) this.setLine(this.clearanceLine, c.from, c.to);
+  }
+
+  /** Motors and their belts or cables, for drawing only. An empty list hides them. */
+  setMotors(parts: MotorPart[]) {
+    while (this.motors.children.length > parts.length) {
+      const m = this.motors.children.pop() as THREE.Mesh;
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
+    parts.forEach((part, i) => {
+      let mesh = this.motors.children[i] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | undefined;
+      const key = part.kind + Object.values(part.shape).join();
+      if (!mesh) {
+        mesh = new THREE.Mesh(geometryFor(part.shape), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.25 }));
+        mesh.castShadow = true;
+        mesh.userData.key = key;
+        this.motors.add(mesh);
+      } else if (mesh.userData.key !== key) {
+        mesh.geometry.dispose();
+        mesh.geometry = geometryFor(part.shape);
+        mesh.userData.key = key;
+      }
+      mesh.material.color.set(MOTOR_COLOURS[part.kind]);
+      mesh.material.metalness = part.kind === 'link' ? 0.1 : 0.25;
+      place(mesh, part);
+    });
   }
 
   private setLine(line: THREE.Line, a: Vec3, b: Vec3) {

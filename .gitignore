@@ -4,3 +4,5 @@ dist/
 .claude/
 solutions/trash/
 solutions/saved/*.tmp
+# Made by research/record.ts; large, and quick to make again.
+public/tests/

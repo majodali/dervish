@@ -165,6 +165,8 @@ How it could be built (ideas only; nothing is chosen yet):
 5. **Knowing where it is.** The simulated robot knows its exact position on the stairs. A real one needs cameras or depth
    sensors for that, besides joint angles, a tilt sensor and a way to feel when a wheel is down.
 
+For the parts, materials and drawings proposed so far, see [engineering.md](engineering.md).
+
 ## Order of building
 
 1. **One leg on a frame.** Measure the shin's stiffness, friction and speed, and how quickly each motor responds. Put

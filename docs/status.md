@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 23 December 2026, after the move to another computer. Start here.
+Updated 25 December 2026. Start here.
 
 ## Decided
 
@@ -121,12 +121,28 @@ Moving weight inwards still helps speed and the hip (see `prototype.md`), but ba
 
 Scores from before the balancer was fixed, when the order of drives changed the results, are only rough.
 
+## New: drawings, renderings and a test viewer
+
+- **Engineering:** `engineering.md` is a first draft for discussing materials and construction, with four A3 drawings in `drawings/`
+  (general arrangement, leg, shin and carriage, single-leg test rig) drawn from the simulated design by `npm run drawings`.
+- **Arms count towards stiffness.** Engineering the arms showed that they bend in series with the shin's drive. A ø36 carbon arm gives
+  only about 80 N/mm at the carriage, under the 200 N/mm the shin needs; a 60 x 30 x 2 aluminium box gives about 330.
+- **Shin bending isn't simulated.** The shin, too, is rigid in the simulation. 30 x 30 x 2 aluminium gives 1 to 2 mm at the tyre at half
+  reach.
+- **A single-rod shin sticks up 610 mm above the arms when standing.** A telescoping shin, which the simulation draws, avoids that.
+- **Motors are drawn** on the design and drive pages, in any of the layouts.
+- **Test drives can be replayed.** `tests.html` plays them back, successes and failures. Make them with `research/record.ts` (see
+  `../research/README.md`); `docs/renderings` has stills.
+
 ## Next
 
-1. **Decide where the steering and shin motors go, and what links them to their joints.** Nothing is chosen yet. The limits on stiffness
-   and play are known, and placement hardly changes how it drives (both above). So decide by how simple, stiff and light each build is.
-2. Find a light steering motor to suit that layout.
-3. Start training (`training.md`). **Needs a yes first:** installing and running MuJoCo.
+1. **Discuss `engineering.md`:** materials, shin type, arm section, how the shin is guided and driven, and where the steering motor goes.
+   Placement hardly changes how it drives, so decide by how simple, stiff and light each build is.
+2. **Simulate flexible arms and shin** before choosing their sections.
+3. Find a light steering motor.
+4. Build the single-leg rig (drawing 4).
+5. Start training (`training.md`). **Needs a yes first:** installing and running MuJoCo. A learned driver might make more of lighter
+   legs than the rules do; compare two layouts then.
 
 ## Good to know
 

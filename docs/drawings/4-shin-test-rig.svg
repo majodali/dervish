@@ -1,0 +1,255 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297">
+<defs><style>
+  .o { fill: none; stroke: #000; stroke-width: 0.5; stroke-linejoin: round; }
+  .f { fill: #fff; stroke: #000; stroke-width: 0.5; stroke-linejoin: round; }
+  .m { fill: #e0e0e0; stroke: #000; stroke-width: 0.4; }
+  .k { fill: #555; stroke: #000; stroke-width: 0.3; }
+  .t { fill: none; stroke: #000; stroke-width: 0.25; }
+  .h { fill: none; stroke: #000; stroke-width: 0.25; stroke-dasharray: 2 1; }
+  .c { fill: none; stroke: #000; stroke-width: 0.18; stroke-dasharray: 6 1.2 1 1.2; }
+  .p { fill: none; stroke: #000; stroke-width: 0.25; stroke-dasharray: 6 1 1 1 1 1; }
+  .d { fill: none; stroke: #000; stroke-width: 0.18; }
+  .hatch { fill: url(#hatch); stroke: #000; stroke-width: 0.4; }
+  .g { fill: none; stroke: #000; stroke-width: 0.6; }
+  text { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 3px; fill: #000; }
+  text.s { font-size: 2.5px; }
+  text.b { font-size: 2.5px; font-weight: bold; }
+  text.l { font-size: 4px; font-weight: bold; }
+  text.xl { font-size: 6px; font-weight: bold; }
+</style>
+<marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse"><path d="M0,1.5 L10,5 L0,8.5 z"/></marker>
+<pattern id="hatch" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="2" fill="#fff"/><line x1="0" y1="0" x2="0" y2="2" stroke="#000" stroke-width="0.25"/></pattern></defs>
+<rect width="420" height="297" fill="#fff"/>
+<rect x="10" y="10" width="400" height="277" class="g"/>
+<text x="20" y="22" class="l" text-anchor="start">FRONT ELEVATION</text>
+<text x="130" y="22" class="l" text-anchor="start">SIDE ELEVATION</text>
+<polygon points="40,210 110,210 110,206 40,206" class="f"/>
+<polygon points="40,54 110,54 110,50 40,50" class="f"/>
+<polygon points="40,206 44,206 44,54 40,54" class="f"/>
+<polygon points="106,206 110,206 110,54 106,54" class="f"/>
+<polygon points="44,185 44.8,185 44.8,60 44,60" class="m"/>
+<polygon points="105.2,185 106,185 106,60 105.2,60" class="m"/>
+<polygon points="44.8,110 105.2,110 105.2,88 44.8,88" class="f"/>
+<polygon points="73.8,88 76.2,88 76.2,68 73.8,68" class="f"/>
+<polygon points="64,87 86,87 86,85 64,85" class="m"/>
+<polygon points="64,84.5 86,84.5 86,82.5 64,82.5" class="m"/>
+<polygon points="64,82 86,82 86,80 64,80" class="m"/>
+<polygon points="64,79.5 86,79.5 86,77.5 64,77.5" class="m"/>
+<polygon points="73.5,181.3 76.5,181.3 76.5,92.3 73.5,92.3" class="f"/>
+<polygon points="71.5,110.5 78.5,110.5 78.5,97.5 71.5,97.5" class="f"/>
+<polygon points="72,181.3 78,181.3 78,177.3 72,177.3" class="m"/>
+<polygon points="73.5,195.1 76.5,195.1 76.5,183.1 73.5,183.1" class="k"/>
+<polygon points="59,206 91,206 91,197.1 59,197.1" class="f"/>
+<polygon points="60,197.1 90,197.1 90,195.1 60,195.1" class="hatch"/>
+<polygon points="92,206 105,206 105,180.1 92,180.1" class="p"/>
+<circle cx="42" cy="99" r="1" class="f"/>
+<polygon points="72,58 78,58 78,54 72,54" class="m"/>
+<polyline points="75,58 75,68" class="h"/>
+<line x1="40" y1="210" x2="40" y2="217.5" class="d"/>
+<line x1="110" y1="210" x2="110" y2="217.5" class="d"/>
+<line x1="40" y1="216" x2="110" y2="216" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="75" y="215.2" class="" text-anchor="middle">700</text>
+<line x1="110" y1="210" x2="117.5" y2="210" class="d"/>
+<line x1="110" y1="50" x2="117.5" y2="50" class="d"/>
+<line x1="116" y1="210" x2="116" y2="50" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="115.2" y="130" text-anchor="middle" transform="rotate(-90 115.2 130)">1600</text>
+<line x1="106" y1="185" x2="121.5" y2="185" class="d"/>
+<line x1="106" y1="60" x2="121.5" y2="60" class="d"/>
+<line x1="120" y1="185" x2="120" y2="60" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="119.2" y="122.5" text-anchor="middle" transform="rotate(-90 119.2 122.5)">rails 1250</text>
+<line x1="44" y1="195.1" x2="24.5" y2="195.1" class="d"/>
+<line x1="44" y1="104" x2="24.5" y2="104" class="d"/>
+<line x1="26" y1="195.1" x2="26" y2="104" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="25.2" y="149.5" text-anchor="middle" transform="rotate(-90 25.2 149.5)">910.7 arm to floor</text>
+<line x1="105" y1="195.1" x2="109.5" y2="195.1" class="d"/>
+<line x1="105" y1="180.1" x2="109.5" y2="180.1" class="d"/>
+<line x1="108" y1="195.1" x2="108" y2="180.1" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="107.2" y="187.6" text-anchor="middle" transform="rotate(-90 107.2 187.6)">50 to 200</text>
+<line x1="42" y1="150" x2="33" y2="150" class="d"/><circle cx="42" cy="150" r="0.5"/>
+<circle cx="30" cy="150" r="3" class="f" style="stroke-width:0.3"/>
+<text x="30" y="151.1" class="" text-anchor="middle">1</text>
+<line x1="44.4" y1="140" x2="53.7" y2="135.3" class="d"/><circle cx="44.4" cy="140" r="0.5"/>
+<circle cx="56.4" cy="134" r="3" class="f" style="stroke-width:0.3"/>
+<text x="56.4" y="135.1" class="" text-anchor="middle">2</text>
+<line x1="55" y1="106" x2="46.6" y2="119.5" class="d"/><circle cx="55" cy="106" r="0.5"/>
+<circle cx="45" cy="122" r="3" class="f" style="stroke-width:0.3"/>
+<text x="45" y="123.1" class="" text-anchor="middle">3</text>
+<line x1="83" y1="82" x2="94.2" y2="77.2" class="d"/><circle cx="83" cy="82" r="0.5"/>
+<circle cx="97" cy="76" r="3" class="f" style="stroke-width:0.3"/>
+<text x="97" y="77.1" class="" text-anchor="middle">4</text>
+<line x1="78.5" y1="104" x2="91.6" y2="100.7" class="d"/><circle cx="78.5" cy="104" r="0.5"/>
+<circle cx="94.5" cy="100" r="3" class="f" style="stroke-width:0.3"/>
+<text x="94.5" y="101.1" class="" text-anchor="middle">5</text>
+<line x1="76.5" y1="139" x2="87.5" y2="139" class="d"/><circle cx="76.5" cy="139" r="0.5"/>
+<circle cx="90.5" cy="139" r="3" class="f" style="stroke-width:0.3"/>
+<text x="90.5" y="140.1" class="" text-anchor="middle">6</text>
+<line x1="76.5" y1="189.1" x2="89.6" y2="192.3" class="d"/><circle cx="76.5" cy="189.1" r="0.5"/>
+<circle cx="92.5" cy="193.1" r="3" class="f" style="stroke-width:0.3"/>
+<text x="92.5" y="194.2" class="" text-anchor="middle">7</text>
+<line x1="65" y1="196.1" x2="55.3" y2="204.1" class="d"/><circle cx="65" cy="196.1" r="0.5"/>
+<circle cx="53" cy="206.1" r="3" class="f" style="stroke-width:0.3"/>
+<text x="53" y="207.2" class="" text-anchor="middle">8</text>
+<line x1="99" y1="185.1" x2="108.7" y2="177" class="d"/><circle cx="99" cy="185.1" r="0.5"/>
+<circle cx="111" cy="175.1" r="3" class="f" style="stroke-width:0.3"/>
+<text x="111" y="176.2" class="" text-anchor="middle">9</text>
+<line x1="42" y1="99" x2="32.7" y2="94.3" class="d"/><circle cx="42" cy="99" r="0.5"/>
+<circle cx="30" cy="93" r="3" class="f" style="stroke-width:0.3"/>
+<text x="30" y="94.1" class="" text-anchor="middle">10</text>
+<line x1="77" y1="56" x2="88.2" y2="51.2" class="d"/><circle cx="77" cy="56" r="0.5"/>
+<circle cx="91" cy="50" r="3" class="f" style="stroke-width:0.3"/>
+<text x="91" y="51.1" class="" text-anchor="middle">11</text>
+<polygon points="155,210 215,210 215,206 155,206" class="f"/>
+<polygon points="155,54 190,54 190,50 155,50" class="f"/>
+<polygon points="155,206 159,206 159,54 155,54" class="f"/>
+<polyline points="159,158 185,206" class="o"/>
+<polygon points="159,110 171,110 171,88 159,88" class="f"/>
+<polygon points="171,107 186,107 186,101 171,101" class="f"/>
+<polygon points="186,110.5 193,110.5 193,97.5 186,97.5" class="f"/>
+<polygon points="193,108 197,108 197,100 193,100" class="m"/>
+<polygon points="188,181.3 191,181.3 191,92.3 188,92.3" class="f"/>
+<circle cx="189.5" cy="189.1" r="6" class="k"/>
+<polygon points="173.5,206 205.5,206 205.5,197.1 173.5,197.1" class="f"/>
+<polygon points="174.5,197.1 204.5,197.1 204.5,195.1 174.5,195.1" class="hatch"/>
+<polygon points="196.5,195.1 200.5,195.1 200.5,184.1 196.5,184.1" class="p"/>
+<polyline points="211.5,181.1 208.5,181.1 200.5,187.1" class="d" marker-end="url(#a)"/>
+<text x="212.5" y="182" class="s" text-anchor="start">jack and load cell</text>
+<polyline points="211.5,184.6 208.5,184.6 200.5,187.1" class="d" marker-end="url(#a)"/>
+<text x="212.5" y="185.5" class="s" text-anchor="start">(stiffness test)</text>
+<line x1="155" y1="210" x2="155" y2="217.5" class="d"/>
+<line x1="215" y1="210" x2="215" y2="217.5" class="d"/>
+<line x1="155" y1="216" x2="215" y2="216" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="185" y="215.2" class="" text-anchor="middle">600</text>
+<line x1="171" y1="100" x2="171" y2="95.5" class="d"/>
+<line x1="189.5" y1="100" x2="189.5" y2="95.5" class="d"/>
+<line x1="171" y1="97" x2="189.5" y2="97" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="180.3" y="96.2" class="" text-anchor="middle">arm stub 185</text>
+<text x="262" y="22" class="l" text-anchor="start">PARTS</text>
+<rect x="262" y="24" width="138" height="4.6" class="t"/>
+<text x="263.2" y="27.2" class="b" text-anchor="start">#</text>
+<line x1="269" y1="24" x2="269" y2="28.6" class="t"/>
+<text x="270.2" y="27.2" class="b" text-anchor="start">Part</text>
+<line x1="305" y1="24" x2="305" y2="28.6" class="t"/>
+<text x="306.2" y="27.2" class="b" text-anchor="start">Proposal</text>
+<rect x="262" y="28.6" width="138" height="4.6" class="t"/>
+<text x="263.2" y="31.8" class="s" text-anchor="start">1</text>
+<line x1="269" y1="28.6" x2="269" y2="33.2" class="t"/>
+<text x="270.2" y="31.8" class="s" text-anchor="start">Frame</text>
+<line x1="305" y1="28.6" x2="305" y2="33.2" class="t"/>
+<text x="306.2" y="31.8" class="s" text-anchor="start">40 x 40 extrusion, corner brackets, diagonal braces</text>
+<rect x="262" y="33.2" width="138" height="4.6" class="t"/>
+<text x="263.2" y="36.4" class="s" text-anchor="start">2</text>
+<line x1="269" y1="33.2" x2="269" y2="37.8" class="t"/>
+<text x="270.2" y="36.4" class="s" text-anchor="start">Vertical guide</text>
+<line x1="305" y1="33.2" x2="305" y2="37.8" class="t"/>
+<text x="306.2" y="36.4" class="s" text-anchor="start">2 x MGN15 rail, 1250 long, 4 blocks</text>
+<rect x="262" y="37.8" width="138" height="4.6" class="t"/>
+<text x="263.2" y="41" class="s" text-anchor="start">3</text>
+<line x1="269" y1="37.8" x2="269" y2="42.4" class="t"/>
+<text x="270.2" y="41" class="s" text-anchor="start">Sled</text>
+<line x1="305" y1="37.8" x2="305" y2="42.4" class="t"/>
+<text x="306.2" y="41" class="s" text-anchor="start">10 mm Al plate; carries a third to a half of the robot</text>
+<rect x="262" y="42.4" width="138" height="4.6" class="t"/>
+<text x="263.2" y="45.6" class="s" text-anchor="start">4</text>
+<line x1="269" y1="42.4" x2="269" y2="47" class="t"/>
+<text x="270.2" y="45.6" class="s" text-anchor="start">Weights</text>
+<line x1="305" y1="42.4" x2="305" y2="47" class="t"/>
+<text x="306.2" y="45.6" class="s" text-anchor="start">gym plates on a post, 3 to 10 kg</text>
+<rect x="262" y="47" width="138" height="4.6" class="t"/>
+<text x="263.2" y="50.2" class="s" text-anchor="start">5</text>
+<line x1="269" y1="47" x2="269" y2="51.6" class="t"/>
+<text x="270.2" y="50.2" class="s" text-anchor="start">Carriage, arm stub</text>
+<line x1="305" y1="47" x2="305" y2="51.6" class="t"/>
+<text x="306.2" y="50.2" class="s" text-anchor="start">as sheet 3, on 150 mm of outer arm</text>
+<rect x="262" y="51.6" width="138" height="4.6" class="t"/>
+<text x="263.2" y="54.8" class="s" text-anchor="start">6</text>
+<line x1="269" y1="51.6" x2="269" y2="56.2" class="t"/>
+<text x="270.2" y="54.8" class="s" text-anchor="start">Shin, shin motor</text>
+<line x1="305" y1="51.6" x2="305" y2="56.2" class="t"/>
+<text x="306.2" y="54.8" class="s" text-anchor="start">as sheet 3</text>
+<rect x="262" y="56.2" width="138" height="4.6" class="t"/>
+<text x="263.2" y="59.4" class="s" text-anchor="start">7</text>
+<line x1="269" y1="56.2" x2="269" y2="60.8" class="t"/>
+<text x="270.2" y="59.4" class="s" text-anchor="start">Steering, wheel</text>
+<line x1="305" y1="56.2" x2="305" y2="60.8" class="t"/>
+<text x="306.2" y="59.4" class="s" text-anchor="start">as sheet 3</text>
+<rect x="262" y="60.8" width="138" height="4.6" class="t"/>
+<text x="263.2" y="64" class="s" text-anchor="start">8</text>
+<line x1="269" y1="60.8" x2="269" y2="65.4" class="t"/>
+<text x="270.2" y="64" class="s" text-anchor="start">Force plate</text>
+<line x1="305" y1="60.8" x2="305" y2="65.4" class="t"/>
+<text x="306.2" y="64" class="s" text-anchor="start">4 load cells under a plate, read at 1 kHz</text>
+<rect x="262" y="65.4" width="138" height="4.6" class="t"/>
+<text x="263.2" y="68.6" class="s" text-anchor="start">9</text>
+<line x1="269" y1="65.4" x2="269" y2="70" class="t"/>
+<text x="270.2" y="68.6" class="s" text-anchor="start">Step blocks</text>
+<line x1="305" y1="65.4" x2="305" y2="70" class="t"/>
+<text x="306.2" y="68.6" class="s" text-anchor="start">plywood, 50, 100, 150 and 200 high</text>
+<rect x="262" y="70" width="138" height="4.6" class="t"/>
+<text x="263.2" y="73.2" class="s" text-anchor="start">10</text>
+<line x1="269" y1="70" x2="269" y2="74.6" class="t"/>
+<text x="270.2" y="73.2" class="s" text-anchor="start">Lock pins</text>
+<line x1="305" y1="70" x2="305" y2="74.6" class="t"/>
+<text x="306.2" y="73.2" class="s" text-anchor="start">hold the sled at set heights</text>
+<rect x="262" y="74.6" width="138" height="4.6" class="t"/>
+<text x="263.2" y="77.8" class="s" text-anchor="start">11</text>
+<line x1="269" y1="74.6" x2="269" y2="79.2" class="t"/>
+<text x="270.2" y="77.8" class="s" text-anchor="start">Draw-wire sensor</text>
+<line x1="305" y1="74.6" x2="305" y2="79.2" class="t"/>
+<text x="306.2" y="77.8" class="s" text-anchor="start">sled height; motor encoders as well</text>
+<rect x="262" y="79.2" width="138" height="4.6" class="t"/>
+<text x="263.2" y="82.4" class="s" text-anchor="start"></text>
+<line x1="269" y1="79.2" x2="269" y2="83.8" class="t"/>
+<text x="270.2" y="82.4" class="s" text-anchor="start">Safety</text>
+<line x1="305" y1="79.2" x2="305" y2="83.8" class="t"/>
+<text x="306.2" y="82.4" class="s" text-anchor="start">end buffers, catch strap, e-stop on motor power</text>
+<text x="262" y="90.8" class="l" text-anchor="start">TESTS</text>
+<rect x="262" y="92.8" width="138" height="4.6" class="t"/>
+<text x="263.2" y="96" class="b" text-anchor="start">Test</text>
+<line x1="302" y1="92.8" x2="302" y2="97.4" class="t"/>
+<text x="303.2" y="96" class="b" text-anchor="start">How</text>
+<rect x="262" y="97.4" width="138" height="4.6" class="t"/>
+<text x="263.2" y="100.6" class="s" text-anchor="start">Shin stiffness, play</text>
+<line x1="302" y1="97.4" x2="302" y2="102" class="t"/>
+<text x="303.2" y="100.6" class="s" text-anchor="start">sled locked; jack loads the axle to ±150 N; dial gauge</text>
+<rect x="262" y="102" width="138" height="4.6" class="t"/>
+<text x="263.2" y="105.2" class="s" text-anchor="start">Lift with weight</text>
+<line x1="302" y1="102" x2="302" y2="106.6" class="t"/>
+<text x="303.2" y="105.2" class="s" text-anchor="start">wheel on the plate; the shin lifts sled and weights</text>
+<rect x="262" y="106.6" width="138" height="4.6" class="t"/>
+<text x="263.2" y="109.8" class="s" text-anchor="start">Fast lift, wheel up</text>
+<line x1="302" y1="106.6" x2="302" y2="111.2" class="t"/>
+<text x="303.2" y="109.8" class="s" text-anchor="start">sled locked; 0.75 m/s over 0.5 m, as in the climb</text>
+<rect x="262" y="111.2" width="138" height="4.6" class="t"/>
+<text x="263.2" y="114.4" class="s" text-anchor="start">Step up and down</text>
+<line x1="302" y1="111.2" x2="302" y2="115.8" class="t"/>
+<text x="303.2" y="114.4" class="s" text-anchor="start">wheel onto the blocks: speed, overshoot, force</text>
+<rect x="262" y="115.8" width="138" height="4.6" class="t"/>
+<text x="263.2" y="119" class="s" text-anchor="start">Steering</text>
+<line x1="302" y1="115.8" x2="302" y2="120.4" class="t"/>
+<text x="303.2" y="119" class="s" text-anchor="start">torque arm on the wheel: stiffness, play, response</text>
+<rect x="262" y="120.4" width="138" height="4.6" class="t"/>
+<text x="263.2" y="123.6" class="s" text-anchor="start">Wheel response</text>
+<line x1="302" y1="120.4" x2="302" y2="125" class="t"/>
+<text x="303.2" y="123.6" class="s" text-anchor="start">torque steps with the wheel on the plate; aim 25 ms</text>
+<rect x="262" y="125" width="138" height="4.6" class="t"/>
+<text x="263.2" y="128.2" class="s" text-anchor="start">Power loss</text>
+<line x1="302" y1="125" x2="302" y2="129.6" class="t"/>
+<text x="303.2" y="128.2" class="s" text-anchor="start">cut power under load: how fast the sled drops</text>
+<rect x="262" y="129.6" width="138" height="4.6" class="t"/>
+<text x="263.2" y="132.8" class="s" text-anchor="start">Heat</text>
+<line x1="302" y1="129.6" x2="302" y2="134.2" class="t"/>
+<text x="303.2" y="132.8" class="s" text-anchor="start">repeat the climb's shin profile for 10 minutes</text>
+<text x="264" y="140.2" class="s" text-anchor="start">Results go back into the simulation (links, gains and strengths in</text>
+<text x="264" y="144.2" class="s" text-anchor="start">src/core/physics-sim.ts) to check that it still climbs.</text>
+<rect x="250" y="252" width="160" height="35" class="f" style="stroke-width:0.6"/>
+<line x1="250" y1="264" x2="410" y2="264" class="t"/>
+<line x1="250" y1="276" x2="410" y2="276" class="t"/>
+<line x1="360" y1="264" x2="360" y2="287" class="t"/>
+<text x="253" y="260.5" class="xl">Single-leg test rig (shin only)</text>
+<text x="253" y="269" class="s">DERVISH stair-climbing robot</text>
+<text x="253" y="273.5" class="s">FIRST DRAFT for discussion. Not for manufacture. Dimensions in mm.</text>
+<text x="363" y="269" class="s">Scale 1:10 on A3</text>
+<text x="363" y="273.5" class="s">Views placed as labelled</text>
+<text x="253" y="282" class="s">Frame of 40 x 40 aluminium extrusion. The sled carries the carriage and weights.</text>
+<text x="363" y="283" class="l">Sheet 4 of 4</text>
+</svg>

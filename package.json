@@ -12,6 +12,8 @@
     "tune-over": "esbuild tools/tune-over.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/tune-over.mjs && node node_modules/.cache/tune-over.mjs",
     "research": "node research/run.mjs",
     "lighter-legs": "node research/lighter-legs.mjs",
+    "drawings": "esbuild tools/drawings.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/drawings.mjs && node node_modules/.cache/drawings.mjs",
+    "record": "esbuild research/record.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/record.mjs && node node_modules/.cache/record.mjs",
     "tune": "esbuild tools/tune-climb.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/tune-climb.mjs && node node_modules/.cache/tune-climb.mjs"
   },
   "dependencies": {

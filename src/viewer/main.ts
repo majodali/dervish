@@ -7,7 +7,7 @@ import { buildGait, freeHub, hubTimes, knotTimes, withPathPoints, type Gait } fr
 import { footPose, showJoint, solvePose, type BodyPose, type JointName, type LimitName, type RobotState } from '../core/kinematics';
 import { DEG, add, nearest, sub, wrap, type Vec3 } from '../core/math';
 import { applyMove, type Move } from '../core/motion';
-import { robotParts } from '../core/parts';
+import { motorParts, robotParts } from '../core/parts';
 import { PRESETS, makePreset, type PresetName } from '../core/presets';
 import { endlessStairs, treadCentre } from '../core/stairs';
 import { MAX_POINTS, nameProblem, type Solution } from '../core/solution';
@@ -23,7 +23,7 @@ const unusable = await library.load();
 /** The working state. These objects are edited in place by the controls. */
 const { design, stairs, gait: gaitParams } = library.open(library.current);
 const working = (): Solution => ({ version: 1, design, stairs, gait: gaitParams });
-const options = { holdWheels: true, block: true, com: true, clearance: true, paths: true, follow: true, escalator: false, secondsPerStep: 2, edit: 'None' };
+const options = { holdWheels: true, block: true, com: true, clearance: true, paths: true, follow: true, escalator: false, secondsPerStep: 2, edit: 'None', motors: true };
 
 let world = makeWorld(stairs);
 /** The starting pose to return to when the stairs change; null means the climb. */
@@ -755,6 +755,7 @@ function buildPanel() {
   display.add(options, 'follow').name('Camera follows climb');
   display.add(options, 'com').name('Centre of mass').onChange(refresh);
   display.add(options, 'clearance').name('Closest gap').onChange(refresh);
+  display.add(options, 'motors').name('Motors (today\'s layout)').onChange(refresh);
   display.close();
   showLegControls();
 }
@@ -839,7 +840,9 @@ function renderStatus() {
 function refresh() {
   // On the climb, a leg that can't follow its path counts as a problem too.
   report = presetName === null && !posed ? climbProblems(design, world, gait, climbTime).report : validate(design, world, state);
+  view.seeThroughHub = options.motors;
   view.setRobot(robotParts(design, state), report, options);
+  view.setMotors(options.motors ? motorParts(design, state) : []);
   for (const c of poseControls) c.updateDisplay();
   renderStatus();
   syncHandle();

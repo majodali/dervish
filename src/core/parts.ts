@@ -1,6 +1,6 @@
 import { legName, type RobotDesign } from './design';
 import { FORK_GAP, bodyRot, crownHeight, legPoints, tubeLength, type RobotState } from './kinematics';
-import { add, dist, lerp3, rotWithY, scale, sub, type Frame, type Vec3 } from './math';
+import { DEG, add, cross, dist, lerp3, unit, rotWithY, scale, sub, type Frame, type Vec3 } from './math';
 
 /** Solids are used both for collision checks and for drawing, so what you see is what is checked. */
 export type Shape =
@@ -77,4 +77,80 @@ export function mayCollide(a: Part, b: Part): boolean {
   const [i, j] = [CHAIN.indexOf(a.link), CHAIN.indexOf(b.link)];
   if (i >= 3 && j >= 3) return false; // shin, fork and wheel are one assembly
   return Math.abs(i - j) > 1;
+}
+
+/** Where the shin's and the steering's motors sit; the hip, elbow and wheel motors always sit at their joints. */
+export interface MotorLayout { shin: 'end' | 'elbow' | 'hub'; steer: 'wheel' | 'top' | 'elbow' | 'hub' }
+export const TODAYS_LAYOUT: MotorLayout = { shin: 'end', steer: 'wheel' };
+
+export type MotorKind = 'hip' | 'elbow' | 'shin' | 'steer' | 'drive' | 'link';
+export interface MotorPart extends Solid { kind: MotorKind; leg: number }
+
+/**
+ * Rough sizes of the candidate motors in prototype.md, radius and length in metres: hip RobStride 02, elbow and wheel
+ * RobStride 05, shin CubeMars AK60-6. No steering motor is chosen yet; this is a 0.4 kg guess.
+ */
+export const MOTOR_SIZE: Record<Exclude<MotorKind, 'link'>, [radius: number, length: number]> = {
+  hip: [0.040, 0.045], elbow: [0.029, 0.037], shin: [0.040, 0.040], steer: [0.030, 0.040], drive: [0.029, 0.037],
+};
+const LINK_RADIUS = 0.0025;
+
+/**
+ * The motors of a sliding leg, and the belts or cables from motors placed away from their joints, for drawing only:
+ * they are not checked for collisions.
+ */
+export function motorParts(d: RobotDesign, s: RobotState, layout: MotorLayout = TODAYS_LAYOUT): MotorPart[] {
+  if (d.leg !== 'sliding') return [];
+  const out: MotorPart[] = [];
+  const r = bodyRot(s.body);
+  const up = r[2];
+  const motor = (kind: Exclude<MotorKind, 'link'>, leg: number, centre: Vec3, axis: Vec3) => {
+    const [radius, length] = MOTOR_SIZE[kind];
+    out.push({ kind, leg, shape: { type: 'cylinder', half: length / 2, radius }, frame: { p: centre, r: rotWithY(axis) } });
+  };
+  const route = (leg: number, points: Vec3[]) => {
+    for (let i = 1; i < points.length; i++) out.push({ kind: 'link', leg, ...capsuleBetween(points[i - 1], points[i], LINK_RADIUS) });
+  };
+  for (let leg = 0; leg < d.legs; leg++) {
+    const pt = legPoints(d, s, leg);
+    const outward = unit(sub(pt.ankle, pt.knee));
+    const fromCentre = unit(sub(pt.hip, s.body.p));
+    const across = cross(up, fromCentre);
+    const above = (p: Vec3, by: number) => add(p, scale(up, by));
+    const housing = d.housingHeight / 2;
+    // Six motors don't fit inside the hub with the three hip motors, so they make a deck on top, 30° either side of the
+    // leg's mount. In a ring they need about 80 mm from the centre, so they overhang the hub.
+    const onHub = (slot: number) => {
+      const way = add(scale(fromCentre, Math.cos(slot * 30 * DEG)), scale(across, Math.sin(slot * 30 * DEG)));
+      return above(add(s.body.p, scale(way, 0.082)), d.hubHeight / 2 + 0.022);
+    };
+    // Belts or cables follow the arms, just above them.
+    const overArms = (from: Vec3[], lift: number) => from.map((p) => above(p, d.linkRadius + lift));
+
+    motor('hip', leg, pt.hip, up);
+    motor('elbow', leg, above(pt.knee, housing + MOTOR_SIZE.elbow[1] / 2), up);
+    motor('drive', leg, pt.axle, pt.axleDir);
+
+    const shinSide = add(pt.ankle, scale(outward, d.carriageRadius + MOTOR_SIZE.shin[1] / 2));
+    if (layout.shin === 'end') motor('shin', leg, shinSide, outward);
+    else if (layout.shin === 'elbow') {
+      motor('shin', leg, above(pt.knee, -housing - MOTOR_SIZE.shin[0]), outward);
+      route(leg, overArms([pt.knee, pt.ankle], 0.004));
+    } else {
+      motor('shin', leg, onHub(-1), up);
+      route(leg, overArms([onHub(-1), pt.hip, pt.knee, pt.ankle], 0.004));
+    }
+
+    const crown = add(pt.axle, scale(pt.up, crownHeight(d)));
+    if (layout.steer === 'wheel') motor('steer', leg, add(crown, scale(pt.up, MOTOR_SIZE.steer[1] / 2 + d.shinRadius)), pt.up);
+    else if (layout.steer === 'top') motor('steer', leg, above(pt.ankle, housing + MOTOR_SIZE.steer[1] / 2), up);
+    else if (layout.steer === 'elbow') {
+      motor('steer', leg, above(pt.knee, housing + MOTOR_SIZE.elbow[1] + MOTOR_SIZE.steer[1] / 2), up);
+      route(leg, overArms([pt.knee, pt.ankle], 0.012));
+    } else {
+      motor('steer', leg, onHub(1), up);
+      route(leg, overArms([onHub(1), pt.hip, pt.knee, pt.ankle], 0.012));
+    }
+  }
+  return out;
 }

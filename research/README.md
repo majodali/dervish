@@ -5,6 +5,7 @@ Run one from the repo root with `npm run research -- <name> <arguments>`.
 
 | Script | Question | Arguments |
 |---|---|---|
+| `record` | Records test drives for `tests.html`: `npm run record -- <set> <index>`, then `npm run record -- index`. Sets: `shoves`, `courses`, `layout-today`, `layout-hub`; `npm run record -- <set> count` gives their sizes. Run many at once with `xargs -P`; output goes to `public/tests` (not committed) | as described |
 | `shoves` | How many of the same 30 shoved drives arrive, and how hard do the motors work? | joint (`yaw`, `elbow`, `slide`, `steer`, `drive`, `all` or `base`), times as strong |
 | `leg-weight` | What do lighter legs and a faster shin do to the planned climb? | none |
 | `where-it-falls` | Where along the stairs does it fall? | `base 1` |

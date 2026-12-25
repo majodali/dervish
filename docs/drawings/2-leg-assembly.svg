@@ -1,0 +1,309 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297">
+<defs><style>
+  .o { fill: none; stroke: #000; stroke-width: 0.5; stroke-linejoin: round; }
+  .f { fill: #fff; stroke: #000; stroke-width: 0.5; stroke-linejoin: round; }
+  .m { fill: #e0e0e0; stroke: #000; stroke-width: 0.4; }
+  .k { fill: #555; stroke: #000; stroke-width: 0.3; }
+  .t { fill: none; stroke: #000; stroke-width: 0.25; }
+  .h { fill: none; stroke: #000; stroke-width: 0.25; stroke-dasharray: 2 1; }
+  .c { fill: none; stroke: #000; stroke-width: 0.18; stroke-dasharray: 6 1.2 1 1.2; }
+  .p { fill: none; stroke: #000; stroke-width: 0.25; stroke-dasharray: 6 1 1 1 1 1; }
+  .d { fill: none; stroke: #000; stroke-width: 0.18; }
+  .hatch { fill: url(#hatch); stroke: #000; stroke-width: 0.4; }
+  .g { fill: none; stroke: #000; stroke-width: 0.6; }
+  text { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 3px; fill: #000; }
+  text.s { font-size: 2.5px; }
+  text.b { font-size: 2.5px; font-weight: bold; }
+  text.l { font-size: 4px; font-weight: bold; }
+  text.xl { font-size: 6px; font-weight: bold; }
+</style>
+<marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="3" markerHeight="3" orient="auto-start-reverse"><path d="M0,1.5 L10,5 L0,8.5 z"/></marker>
+<pattern id="hatch" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="2" fill="#fff"/><line x1="0" y1="0" x2="0" y2="2" stroke="#000" stroke-width="0.25"/></pattern></defs>
+<rect width="420" height="297" fill="#fff"/>
+<rect x="10" y="10" width="400" height="277" class="g"/>
+<text x="20" y="22" class="l" text-anchor="start">ELEVATION OF ONE LEG, HUB IN SECTION</text>
+<polygon points="36,81.5 74,81.5 74,61.5 36,61.5" class="f"/>
+<polygon points="36,62.3 74,62.3 74,61.5 36,61.5" class="hatch"/>
+<polygon points="36,81.5 74,81.5 74,80.7 36,80.7" class="hatch"/>
+<polyline points="55,84.5 55,55.5" class="c"/>
+<polygon points="57,71.3 73,71.3 73,62.3 57,62.3" class="m"/>
+<polyline points="65,83.5 65,55.5" class="c"/>
+<polygon points="37.6,80.3 56.2,80.3 56.2,75.5 37.6,75.5" class="h"/>
+<text x="38" y="78.7" class="s" text-anchor="start">battery</text>
+<polygon points="62.6,78.7 67.4,78.7 67.4,77.9 62.6,77.9" class="hatch"/>
+<polygon points="62.6,65.1 67.4,65.1 67.4,64.3 62.6,64.3" class="hatch"/>
+<polygon points="67.4,77.5 103.3,77.5 103.3,65.5 67.4,65.5" class="f"/>
+<polygon points="103.3,76.5 115.3,76.5 115.3,66.5 103.3,66.5" class="f"/>
+<polygon points="103.5,66.5 115.1,66.5 115.1,59.1 103.5,59.1" class="m"/>
+<polyline points="109.3,78.5 109.3,57.1" class="c"/>
+<polygon points="106.9,75.9 111.7,75.9 111.7,75.1 106.9,75.1" class="hatch"/>
+<polygon points="106.9,67.9 111.7,67.9 111.7,67.1 106.9,67.1" class="hatch"/>
+<polygon points="115.3,77.5 151.2,77.5 151.2,65.5 115.3,65.5" class="f"/>
+<polygon points="151.2,84.5 165.2,84.5 165.2,58.5 151.2,58.5" class="f"/>
+<polygon points="165.2,79.5 173.2,79.5 173.2,63.5 165.2,63.5" class="m"/>
+<polyline points="163.2,71.5 174.8,71.5" class="c"/>
+<polygon points="155.2,226 161.2,226 161.2,48 155.2,48" class="f"/>
+<polygon points="154.4,48 162,48 162,46.4 154.4,46.4" class="f"/>
+<polyline points="158.2,44 158.2,255.6" class="c"/>
+<polygon points="152.2,226 164.2,226 164.2,218 152.2,218" class="m"/>
+<polygon points="153.4,227.6 163,227.6 163,226 153.4,226" class="f"/>
+<circle cx="158.2" cy="241.6" r="12" class="k"/>
+<circle cx="158.2" cy="241.6" r="9.6" class="f"/>
+<circle cx="158.2" cy="241.6" r="5.8" class="m"/>
+<polyline points="145.2,241.6 171.2,241.6" class="c"/>
+<polyline points="158.2,254.6 158.2,228.6" class="c"/>
+<polyline points="132.2,253.6 180.2,253.6" class="o"/>
+<polyline points="133.2,253.6 131.6,255.2" class="t"/>
+<polyline points="135.2,253.6 133.6,255.2" class="t"/>
+<polyline points="137.2,253.6 135.6,255.2" class="t"/>
+<polyline points="139.2,253.6 137.6,255.2" class="t"/>
+<polyline points="141.2,253.6 139.6,255.2" class="t"/>
+<polyline points="143.2,253.6 141.6,255.2" class="t"/>
+<polyline points="145.2,253.6 143.6,255.2" class="t"/>
+<polyline points="147.2,253.6 145.6,255.2" class="t"/>
+<polyline points="149.2,253.6 147.6,255.2" class="t"/>
+<polyline points="151.2,253.6 149.6,255.2" class="t"/>
+<polyline points="153.2,253.6 151.6,255.2" class="t"/>
+<polyline points="155.2,253.6 153.6,255.2" class="t"/>
+<polyline points="157.2,253.6 155.6,255.2" class="t"/>
+<polyline points="159.2,253.6 157.6,255.2" class="t"/>
+<polyline points="161.2,253.6 159.6,255.2" class="t"/>
+<polyline points="163.2,253.6 161.6,255.2" class="t"/>
+<polyline points="165.2,253.6 163.6,255.2" class="t"/>
+<polyline points="167.2,253.6 165.6,255.2" class="t"/>
+<polyline points="169.2,253.6 167.6,255.2" class="t"/>
+<polyline points="171.2,253.6 169.6,255.2" class="t"/>
+<polyline points="173.2,253.6 171.6,255.2" class="t"/>
+<polyline points="175.2,253.6 173.6,255.2" class="t"/>
+<polyline points="177.2,253.6 175.6,255.2" class="t"/>
+<polyline points="179.2,253.6 177.6,255.2" class="t"/>
+<circle cx="158.2" cy="118.4" r="12" class="p"/>
+<polygon points="152.2,102.8 164.2,102.8 164.2,94.8 152.2,94.8" class="p"/>
+<line x1="55" y1="54.1" x2="55" y2="50.6" class="d"/>
+<line x1="65" y1="54.1" x2="65" y2="50.6" class="d"/>
+<line x1="55" y1="52.1" x2="65" y2="52.1" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="60" y="51.3" class="" text-anchor="middle">50</text>
+<line x1="65" y1="54.1" x2="65" y2="50.6" class="d"/>
+<line x1="109.3" y1="54.1" x2="109.3" y2="50.6" class="d"/>
+<line x1="65" y1="52.1" x2="109.3" y2="52.1" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="87.2" y="51.3" class="" text-anchor="middle">221.6</text>
+<line x1="109.3" y1="54.1" x2="109.3" y2="50.6" class="d"/>
+<line x1="158.2" y1="54.1" x2="158.2" y2="50.6" class="d"/>
+<line x1="109.3" y1="52.1" x2="158.2" y2="52.1" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="133.8" y="51.3" class="" text-anchor="middle">244.6</text>
+<line x1="173.2" y1="71.5" x2="180.7" y2="71.5" class="d"/>
+<line x1="173.2" y1="118.4" x2="180.7" y2="118.4" class="d"/>
+<line x1="179.2" y1="71.5" x2="179.2" y2="118.4" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="178.4" y="94.9" text-anchor="middle" transform="rotate(-90 178.4 94.9)">234.8 highest</text>
+<line x1="173.2" y1="71.5" x2="188.7" y2="71.5" class="d"/>
+<line x1="173.2" y1="241.6" x2="188.7" y2="241.6" class="d"/>
+<line x1="187.2" y1="71.5" x2="187.2" y2="241.6" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="186.4" y="156.5" text-anchor="middle" transform="rotate(-90 186.4 156.5)">850.7 lowest</text>
+<line x1="155.2" y1="226" x2="145.7" y2="226" class="d"/>
+<line x1="155.2" y1="48" x2="145.7" y2="48" class="d"/>
+<line x1="147.2" y1="226" x2="147.2" y2="48" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="146.4" y="137" text-anchor="middle" transform="rotate(-90 146.4 137)">shin 890</text>
+<polyline points="121.4,42.4 124.4,42.4 154.4,46.4" class="d" marker-end="url(#a)"/>
+<text x="120.4" y="43.3" class="s" text-anchor="end">raised, its top is 733.2 above the arm</text>
+<line x1="151.2" y1="241.6" x2="119.7" y2="241.6" class="d"/>
+<line x1="151.2" y1="253.6" x2="119.7" y2="253.6" class="d"/>
+<line x1="121.2" y1="241.6" x2="121.2" y2="253.6" class="d" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="120.4" y="247.6" text-anchor="middle" transform="rotate(-90 120.4 247.6)">60</text>
+<line x1="42" y1="61.9" x2="37.3" y2="52.5" class="d"/><circle cx="42" cy="61.9" r="0.5"/>
+<circle cx="36" cy="49.9" r="3" class="f" style="stroke-width:0.3"/>
+<text x="36" y="51" class="" text-anchor="middle">1</text>
+<line x1="61" y1="64.5" x2="57.7" y2="51.4" class="d"/><circle cx="61" cy="64.5" r="0.5"/>
+<circle cx="57" cy="48.5" r="3" class="f" style="stroke-width:0.3"/>
+<text x="57" y="49.6" class="" text-anchor="middle">2</text>
+<line x1="67" y1="64.7" x2="77" y2="52.9" class="d"/><circle cx="67" cy="64.7" r="0.5"/>
+<circle cx="79" cy="50.7" r="3" class="f" style="stroke-width:0.3"/>
+<text x="79" y="51.8" class="" text-anchor="middle">3</text>
+<line x1="87.2" y1="77.5" x2="87.2" y2="84.5" class="d"/><circle cx="87.2" cy="77.5" r="0.5"/>
+<circle cx="87.2" cy="87.5" r="3" class="f" style="stroke-width:0.3"/>
+<text x="87.2" y="88.6" class="" text-anchor="middle">4</text>
+<line x1="115.1" y1="62.8" x2="121.2" y2="55.1" class="d"/><circle cx="115.1" cy="62.8" r="0.5"/>
+<circle cx="123.1" cy="52.8" r="3" class="f" style="stroke-width:0.3"/>
+<text x="123.1" y="53.9" class="" text-anchor="middle">5</text>
+<line x1="109.3" y1="76.5" x2="109.3" y2="83.5" class="d"/><circle cx="109.3" cy="76.5" r="0.5"/>
+<circle cx="109.3" cy="86.5" r="3" class="f" style="stroke-width:0.3"/>
+<text x="109.3" y="87.6" class="" text-anchor="middle">6</text>
+<line x1="133.8" y1="77.5" x2="133.8" y2="84.5" class="d"/><circle cx="133.8" cy="77.5" r="0.5"/>
+<circle cx="133.8" cy="87.5" r="3" class="f" style="stroke-width:0.3"/>
+<text x="133.8" y="88.6" class="" text-anchor="middle">7</text>
+<line x1="151.2" y1="82.5" x2="141.7" y2="88.8" class="d"/><circle cx="151.2" cy="82.5" r="0.5"/>
+<circle cx="139.2" cy="90.5" r="3" class="f" style="stroke-width:0.3"/>
+<text x="139.2" y="91.6" class="" text-anchor="middle">8</text>
+<line x1="169.2" y1="79.5" x2="172.1" y2="86.7" class="d"/><circle cx="169.2" cy="79.5" r="0.5"/>
+<circle cx="173.2" cy="89.5" r="3" class="f" style="stroke-width:0.3"/>
+<text x="173.2" y="90.6" class="" text-anchor="middle">9</text>
+<line x1="161.2" y1="156.5" x2="168.2" y2="156.5" class="d"/><circle cx="161.2" cy="156.5" r="0.5"/>
+<circle cx="171.2" cy="156.5" r="3" class="f" style="stroke-width:0.3"/>
+<text x="171.2" y="157.6" class="" text-anchor="middle">10</text>
+<line x1="164.2" y1="222" x2="171.3" y2="220.6" class="d"/><circle cx="164.2" cy="222" r="0.5"/>
+<circle cx="174.2" cy="220" r="3" class="f" style="stroke-width:0.3"/>
+<text x="174.2" y="221.1" class="" text-anchor="middle">11</text>
+<line x1="162.2" y1="227.2" x2="173.4" y2="230.4" class="d"/><circle cx="162.2" cy="227.2" r="0.5"/>
+<circle cx="176.2" cy="231.2" r="3" class="f" style="stroke-width:0.3"/>
+<text x="176.2" y="232.3" class="" text-anchor="middle">12</text>
+<line x1="150.2" y1="245.6" x2="142.8" y2="250.1" class="d"/><circle cx="150.2" cy="245.6" r="0.5"/>
+<circle cx="140.2" cy="251.6" r="3" class="f" style="stroke-width:0.3"/>
+<text x="140.2" y="252.7" class="" text-anchor="middle">13</text>
+<line x1="162" y1="47.2" x2="169.1" y2="45.8" class="d"/><circle cx="162" cy="47.2" r="0.5"/>
+<circle cx="172" cy="45.2" r="3" class="f" style="stroke-width:0.3"/>
+<text x="172" y="46.3" class="" text-anchor="middle">14</text>
+<text x="228" y="22" class="l" text-anchor="start">PARTS LIST, ONE LEG (proposals; see docs/engineering.md)</text>
+<rect x="228" y="24" width="152" height="4.6" class="t"/>
+<text x="229.2" y="27.2" class="b" text-anchor="start">#</text>
+<line x1="235" y1="24" x2="235" y2="28.6" class="t"/>
+<text x="236.2" y="27.2" class="b" text-anchor="start">Part</text>
+<line x1="273" y1="24" x2="273" y2="28.6" class="t"/>
+<text x="274.2" y="27.2" class="b" text-anchor="start">Proposal</text>
+<line x1="365" y1="24" x2="365" y2="28.6" class="t"/>
+<text x="366.2" y="27.2" class="b" text-anchor="start">Mass g</text>
+<rect x="228" y="28.6" width="152" height="4.6" class="t"/>
+<text x="229.2" y="31.8" class="s" text-anchor="start">1</text>
+<line x1="235" y1="28.6" x2="235" y2="33.2" class="t"/>
+<text x="236.2" y="31.8" class="s" text-anchor="start">Hub frame (shared)</text>
+<line x1="273" y1="28.6" x2="273" y2="33.2" class="t"/>
+<text x="274.2" y="31.8" class="s" text-anchor="start">2 plates, 3 mm Al or CF, on standoffs</text>
+<line x1="365" y1="28.6" x2="365" y2="33.2" class="t"/>
+<text x="366.2" y="31.8" class="s" text-anchor="start">hub</text>
+<rect x="228" y="33.2" width="152" height="4.6" class="t"/>
+<text x="229.2" y="36.4" class="s" text-anchor="start">2</text>
+<line x1="235" y1="33.2" x2="235" y2="37.8" class="t"/>
+<text x="236.2" y="36.4" class="s" text-anchor="start">Hip motor</text>
+<line x1="273" y1="33.2" x2="273" y2="37.8" class="t"/>
+<text x="274.2" y="36.4" class="s" text-anchor="start">RobStride 02, axis vertical, inside the hub</text>
+<line x1="365" y1="33.2" x2="365" y2="37.8" class="t"/>
+<text x="366.2" y="36.4" class="s" text-anchor="start">hub</text>
+<rect x="228" y="37.8" width="152" height="4.6" class="t"/>
+<text x="229.2" y="41" class="s" text-anchor="start">3</text>
+<line x1="235" y1="37.8" x2="235" y2="42.4" class="t"/>
+<text x="236.2" y="41" class="s" text-anchor="start">Hip bearings</text>
+<line x1="273" y1="37.8" x2="273" y2="42.4" class="t"/>
+<text x="274.2" y="41" class="s" text-anchor="start">angular-contact pair or a crossed roller</text>
+<line x1="365" y1="37.8" x2="365" y2="42.4" class="t"/>
+<text x="366.2" y="41" class="s" text-anchor="start">hub</text>
+<rect x="228" y="42.4" width="152" height="4.6" class="t"/>
+<text x="229.2" y="45.6" class="s" text-anchor="start">4</text>
+<line x1="235" y1="42.4" x2="235" y2="47" class="t"/>
+<text x="236.2" y="45.6" class="s" text-anchor="start">Inner arm</text>
+<line x1="273" y1="42.4" x2="273" y2="47" class="t"/>
+<text x="274.2" y="45.6" class="s" text-anchor="start">60 x 30 x 2 Al box (deep, for stiffness)</text>
+<line x1="365" y1="42.4" x2="365" y2="47" class="t"/>
+<text x="366.2" y="45.6" class="s" text-anchor="start">210</text>
+<rect x="228" y="47" width="152" height="4.6" class="t"/>
+<text x="229.2" y="50.2" class="s" text-anchor="start">5</text>
+<line x1="235" y1="47" x2="235" y2="51.6" class="t"/>
+<text x="236.2" y="50.2" class="s" text-anchor="start">Elbow motor</text>
+<line x1="273" y1="47" x2="273" y2="51.6" class="t"/>
+<text x="274.2" y="50.2" class="s" text-anchor="start">RobStride 05, direct or by a 2:1 belt</text>
+<line x1="365" y1="47" x2="365" y2="51.6" class="t"/>
+<text x="366.2" y="50.2" class="s" text-anchor="start">190</text>
+<rect x="228" y="51.6" width="152" height="4.6" class="t"/>
+<text x="229.2" y="54.8" class="s" text-anchor="start">6</text>
+<line x1="235" y1="51.6" x2="235" y2="56.2" class="t"/>
+<text x="236.2" y="54.8" class="s" text-anchor="start">Elbow joint</text>
+<line x1="273" y1="51.6" x2="273" y2="56.2" class="t"/>
+<text x="274.2" y="54.8" class="s" text-anchor="start">housing, 2 bearings 50 apart, tube clamps</text>
+<line x1="365" y1="51.6" x2="365" y2="56.2" class="t"/>
+<text x="366.2" y="54.8" class="s" text-anchor="start">200</text>
+<rect x="228" y="56.2" width="152" height="4.6" class="t"/>
+<text x="229.2" y="59.4" class="s" text-anchor="start">7</text>
+<line x1="235" y1="56.2" x2="235" y2="60.8" class="t"/>
+<text x="236.2" y="59.4" class="s" text-anchor="start">Outer arm</text>
+<line x1="273" y1="56.2" x2="273" y2="60.8" class="t"/>
+<text x="274.2" y="59.4" class="s" text-anchor="start">as 4</text>
+<line x1="365" y1="56.2" x2="365" y2="60.8" class="t"/>
+<text x="366.2" y="59.4" class="s" text-anchor="start">230</text>
+<rect x="228" y="60.8" width="152" height="4.6" class="t"/>
+<text x="229.2" y="64" class="s" text-anchor="start">8</text>
+<line x1="235" y1="60.8" x2="235" y2="65.4" class="t"/>
+<text x="236.2" y="64" class="s" text-anchor="start">Carriage</text>
+<line x1="273" y1="60.8" x2="273" y2="65.4" class="t"/>
+<text x="274.2" y="64" class="s" text-anchor="start">Al block, 2 guide blocks 80 apart (sheet 3)</text>
+<line x1="365" y1="60.8" x2="365" y2="65.4" class="t"/>
+<text x="366.2" y="64" class="s" text-anchor="start">350</text>
+<rect x="228" y="65.4" width="152" height="4.6" class="t"/>
+<text x="229.2" y="68.6" class="s" text-anchor="start">9</text>
+<line x1="235" y1="65.4" x2="235" y2="70" class="t"/>
+<text x="236.2" y="68.6" class="s" text-anchor="start">Shin motor</text>
+<line x1="273" y1="65.4" x2="273" y2="70" class="t"/>
+<text x="274.2" y="68.6" class="s" text-anchor="start">CubeMars AK60-6 with an m1 z40 pinion</text>
+<line x1="365" y1="65.4" x2="365" y2="70" class="t"/>
+<text x="366.2" y="68.6" class="s" text-anchor="start">400</text>
+<rect x="228" y="70" width="152" height="4.6" class="t"/>
+<text x="229.2" y="73.2" class="s" text-anchor="start">10</text>
+<line x1="235" y1="70" x2="235" y2="74.6" class="t"/>
+<text x="236.2" y="73.2" class="s" text-anchor="start">Shin</text>
+<line x1="273" y1="70" x2="273" y2="74.6" class="t"/>
+<text x="274.2" y="73.2" class="s" text-anchor="start">30 x 30 x 2 Al tube with guide rail and rack</text>
+<line x1="365" y1="70" x2="365" y2="74.6" class="t"/>
+<text x="366.2" y="73.2" class="s" text-anchor="start">500</text>
+<rect x="228" y="74.6" width="152" height="4.6" class="t"/>
+<text x="229.2" y="77.8" class="s" text-anchor="start">11</text>
+<line x1="235" y1="74.6" x2="235" y2="79.2" class="t"/>
+<text x="236.2" y="77.8" class="s" text-anchor="start">Steering motor</text>
+<line x1="273" y1="74.6" x2="273" y2="79.2" class="t"/>
+<text x="274.2" y="77.8" class="s" text-anchor="start">not chosen; 0.4 kg guess, hollow shaft</text>
+<line x1="365" y1="74.6" x2="365" y2="79.2" class="t"/>
+<text x="366.2" y="77.8" class="s" text-anchor="start">400</text>
+<rect x="228" y="79.2" width="152" height="4.6" class="t"/>
+<text x="229.2" y="82.4" class="s" text-anchor="start">12</text>
+<line x1="235" y1="79.2" x2="235" y2="83.8" class="t"/>
+<text x="236.2" y="82.4" class="s" text-anchor="start">Fork</text>
+<line x1="273" y1="79.2" x2="273" y2="83.8" class="t"/>
+<text x="274.2" y="82.4" class="s" text-anchor="start">single-sided, 8 mm Al plate, ø12 axle</text>
+<line x1="365" y1="79.2" x2="365" y2="83.8" class="t"/>
+<text x="366.2" y="82.4" class="s" text-anchor="start">120</text>
+<rect x="228" y="83.8" width="152" height="4.6" class="t"/>
+<text x="229.2" y="87" class="s" text-anchor="start">13</text>
+<line x1="235" y1="83.8" x2="235" y2="88.4" class="t"/>
+<text x="236.2" y="87" class="s" text-anchor="start">Wheel</text>
+<line x1="273" y1="83.8" x2="273" y2="88.4" class="t"/>
+<text x="274.2" y="87" class="s" text-anchor="start">RobStride 05 as its hub, PU tyre ø120 x 30</text>
+<line x1="365" y1="83.8" x2="365" y2="88.4" class="t"/>
+<text x="366.2" y="87" class="s" text-anchor="start">350</text>
+<rect x="228" y="88.4" width="152" height="4.6" class="t"/>
+<text x="229.2" y="91.6" class="s" text-anchor="start">14</text>
+<line x1="235" y1="88.4" x2="235" y2="93" class="t"/>
+<text x="236.2" y="91.6" class="s" text-anchor="start">Top stop, brake</text>
+<line x1="273" y1="88.4" x2="273" y2="93" class="t"/>
+<text x="274.2" y="91.6" class="s" text-anchor="start">bumper; brake or counterbalance to choose</text>
+<line x1="365" y1="88.4" x2="365" y2="93" class="t"/>
+<text x="366.2" y="91.6" class="s" text-anchor="start">80</text>
+<rect x="228" y="93" width="152" height="4.6" class="t"/>
+<text x="229.2" y="96.2" class="s" text-anchor="start"></text>
+<line x1="235" y1="93" x2="235" y2="97.6" class="t"/>
+<text x="236.2" y="96.2" class="s" text-anchor="start">Wiring, slip ring, screws</text>
+<line x1="273" y1="93" x2="273" y2="97.6" class="t"/>
+<text x="274.2" y="96.2" class="s" text-anchor="start"></text>
+<line x1="365" y1="93" x2="365" y2="97.6" class="t"/>
+<text x="366.2" y="96.2" class="s" text-anchor="start">250</text>
+<rect x="228" y="97.6" width="152" height="4.6" class="t"/>
+<text x="229.2" y="100.8" class="s" text-anchor="start"></text>
+<line x1="235" y1="97.6" x2="235" y2="102.2" class="t"/>
+<text x="236.2" y="100.8" class="s" text-anchor="start">One leg, outside the hub</text>
+<line x1="273" y1="97.6" x2="273" y2="102.2" class="t"/>
+<text x="274.2" y="100.8" class="s" text-anchor="start">the simulation assumes 3500</text>
+<line x1="365" y1="97.6" x2="365" y2="102.2" class="t"/>
+<text x="366.2" y="100.8" class="s" text-anchor="start">3280</text>
+<text x="228" y="110.2" class="l" text-anchor="start">NOTES</text>
+<text x="230" y="116.2" class="s" text-anchor="start">1. Every arm joint turns about a vertical axis and needs its own pair of</text>
+<text x="230" y="120.5" class="s" text-anchor="start">   bearings for the bending; the motor only adds torque.</text>
+<text x="230" y="124.8" class="s" text-anchor="start">2. The shin slides through the carriage on a guide (sheet 3). With steering</text>
+<text x="230" y="129.1" class="s" text-anchor="start">   at the wheel the shin doesn't turn, so it can be square and carry a rail.</text>
+<text x="230" y="133.4" class="s" text-anchor="start">3. The wheel motor's wires cross the steering joint: slip ring, or limit turns.</text>
+<text x="230" y="137.7" class="s" text-anchor="start">4. The shin must not drop when power is lost: brake or counterbalance.</text>
+<rect x="250" y="252" width="160" height="35" class="f" style="stroke-width:0.6"/>
+<line x1="250" y1="264" x2="410" y2="264" class="t"/>
+<line x1="250" y1="276" x2="410" y2="276" class="t"/>
+<line x1="360" y1="264" x2="360" y2="287" class="t"/>
+<text x="253" y="260.5" class="xl">Leg assembly</text>
+<text x="253" y="269" class="s">DERVISH stair-climbing robot</text>
+<text x="253" y="273.5" class="s">FIRST DRAFT for discussion. Not for manufacture. Dimensions in mm.</text>
+<text x="363" y="269" class="s">Scale 1:5 on A3</text>
+<text x="363" y="273.5" class="s">Views placed as labelled</text>
+<text x="253" y="282" class="s">Arm drawn straight. Shin at its lowest in full lines; raised wheel in phantom.</text>
+<text x="363" y="283" class="l">Sheet 2 of 4</text>
+</svg>

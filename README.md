@@ -6,7 +6,12 @@ a robot with weight and momentum drives itself along a path.
 
 **[Where things stand](docs/status.md)**: decisions, unfinished work and next steps.
 
-What comes next: [a physical prototype](docs/prototype.md) and [training a driver](docs/training.md).
+What comes next: [a physical prototype](docs/prototype.md), its [engineering design](docs/engineering.md) with
+[drawings](docs/drawings/) and [renderings](docs/renderings/), and [training a driver](docs/training.md).
+
+Three pages: `/` designs the robot and its climb, `/drive.html` drives it with weight, and `/tests.html` replays recorded
+test drives, successes and failures, with the motors drawn. Make the recordings first:
+see `record` in `research/README.md`.
 
 ## Run
 
