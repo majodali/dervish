@@ -91,6 +91,12 @@ export class PlanDriver implements Driver {
   /** What it is doing, in plain words. */
   doing = 'Ready';
   paused = false;
+  /** How much harder a standing leg pushes, N, for each m/s that its side of the robot sinks (see STEADY). */
+  steady = STEADY;
+  /** Time constant, s, of a smoothing of the sensed tipping rate, as a gyro's would be filtered; none if 0. Flexing arms
+   *  make the body ring, and pushing back on every ring rocks it more. */
+  smoothing = 0;
+  private gyro: [number, number] = [0, 0];
   /** How far the surfaces it has stood on are above where they were seen to be. */
   readonly learned = new Map<SurfaceId, number>();
   private last: PlanPose;
@@ -115,6 +121,11 @@ export class PlanDriver implements Driver {
 
   act(real: Senses, dt: number): Commands {
     const d = this.design;
+    if (this.smoothing > 0) {
+      const a = Math.min(1, dt / this.smoothing);
+      this.gyro = [0, 1].map((i) => this.gyro[i] + a * (real.tipping[i] - this.gyro[i])) as [number, number];
+      real = { ...real, tipping: this.gyro };
+    }
     const { senses, tilt } = this.levelled(real);
     const { plan, settings: { motors } } = this;
     const measured: RobotState = { body: senses.body, legs: senses.legs };
@@ -261,7 +272,7 @@ export class PlanDriver implements Driver {
   private effortOf(leg: number, { feet, loads }: PlanPose, { body, tipping: [wx, wy], touching }: Senses, at: FootPose): LegCommand['effort'] {
     const { yaw, elbow, slide, drive } = loads[leg] ?? { yaw: 0, elbow: 0, slide: 0, drive: 0 };
     const rising = wx * (at.point[1] - body.p[1]) - wy * (at.point[0] - body.p[0]);
-    const steady = this.balances && feet[leg].planted && touching[leg] ? -STEADY * rising : 0;
+    const steady = this.balances && feet[leg].planted && touching[leg] ? -this.steady * rising : 0;
     return { yaw, elbow, slide: slide + steady, drive };
   }
 

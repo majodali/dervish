@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 25 December 2026. Start here.
+Updated 27 December 2026. Start here.
 
 ## Decided
 
@@ -18,7 +18,7 @@ Updated 25 December 2026. Start here.
 
 ## Working
 
-- Planning and driving with weight, up and down stairs and over obstacles. All 107 tests pass.
+- Planning and driving with weight, up and down stairs and over obstacles. All 111 tests pass.
 - Shoved drives on the usual stairs: 372 of 390 arrive (187 of 195 up, 185 of 195 down), with the stride `now3`, in use since 19 December.
 - Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
 
@@ -29,6 +29,46 @@ Updated 25 December 2026. Start here.
 - Nudged drives over the low platform: 48 of 48 arrive.
 - Weakest: climbing treads under 229 mm, which are narrower than the 10" we design for. At 216 and 222 mm, 10 of 12 arrive.
 - The tuner drives each stride ten times up and ten times down before accepting it, and searches again if fewer than eight arrive either way.
+
+## Answered: arms and shin that bend are too much for the rule-based driver
+
+The simulation can now let the arms and shin give, as real ones would (`flex.ts`; `FLEX=` in `research/shoves.ts`). Each tick
+it works out, by beam theory, how far the carriage drops and the shin tilts under load for the arms' pose at that moment. That
+covers bending and twisting of both arms, tilt of the hip and elbow bearings, and bending of the shin and tilt of its guide, all
+with play if wanted. The motors measure only their own joints, as their encoders would. Without `flex`, drives are unchanged.
+
+- **The drafted parts are softer than the draft said.** 60 x 30 x 2 aluminium arms, a 30 x 30 x 2 shin and bearings at
+  30 000 N·m/rad hold the carriage at 86 N/mm, not 326, and the tyre sideways at 12 N/mm. The upper arm twists, with the folded
+  forearm as a lever, and the bearings tilt. Bending, the only thing the draft counted, is the smallest part (`engineering.md`).
+- **With them, the driver first failed every drive: the wheels hopped.** It pushes each standing shin against any rocking its
+  gyro senses. On springy arms, that push sets the body ringing at 20 to 40 Hz, the wheels bounce, and it never settles.
+  Smoothing the gyro over 20 ms (`smoothing` in `PlanDriver`) and pushing harder against rocking helped most. Shoved drives
+  that arrive (`research/results/flex`):
+
+  | Robot | Driver | Arrive |
+  |---|---|---|
+  | Rigid, as before | as before | 115 of 120 |
+  | Rigid | gyro smoothed | 113 of 120 |
+  | Draft parts | as before | 0 of 120 |
+  | Draft parts | gyro smoothed | 54 of 120 |
+  | Draft parts | gyro smoothed, pushing at 2000 not 1500 N per m/s | 68 of 120 |
+  | Draft parts, with the shin and steering drives at their limits (200 N/mm and 0.5 mm; 10 N·m/rad and 4°) | smoothed | 2 of 60 |
+  | 40 x 20 x 2 arms | smoothed | 0 of 60 |
+  | 40 x 40 x 2 shin | smoothed | 44 of 60 |
+  | 80 x 40 x 2 arms, bearings at 100 000 N·m/rad | smoothed | 45 of 60 |
+  | Everything very stiff: 80 x 40 x 3 arms, 40 x 40 x 3 shin, bearings and guide at 1 000 000 | smoothed | 58 of 60 |
+
+  Very stiff parts drive as well as rigid ones, which is a check on the model. `flex-draft` in the test viewer replays 30 of these drives with the draft parts (19 arrive).
+- **What it means.** The rule-based driver was tuned on a rigid robot and leans on that: its balance and its push against
+  rocking both act on the gyro within a few hundredths of a second. Real give in the arms and shin puts a spring in that loop.
+  Two things help, and the robot will want both: a stiffer structure, and a driver that expects the give. A trained driver
+  should learn on the flexible simulation, with the stiffness varied from drive to drive, so it never counts on rigidity.
+- **The earlier limits for the shin and steering drives no longer stand on their own.** They were found with rigid arms. Their
+  give now adds to the structure's, and with both at their limits almost nothing arrives. The stiffness has to be shared out
+  over the whole chain from hub to tyre.
+- The flexible simulation takes two to six steps for each of the rigid one's, so it runs two to four times slower. Fine for
+  checks, slow for training, which is one more reason to train in MuJoCo.
+- The test viewer shows what the bending does to the robot, not the bending itself, which is a millimetre or two.
 
 ## Answered: why strides failed at the first step
 
@@ -125,10 +165,8 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 - **Engineering:** `engineering.md` is a first draft for discussing materials and construction, with four A3 drawings in `drawings/`
   (general arrangement, leg, shin and carriage, single-leg test rig) drawn from the simulated design by `npm run drawings`.
-- **Arms count towards stiffness.** Engineering the arms showed that they bend in series with the shin's drive. A ø36 carbon arm gives
-  only about 80 N/mm at the carriage, under the 200 N/mm the shin needs; a 60 x 30 x 2 aluminium box gives about 330.
-- **Shin bending isn't simulated.** The shin, too, is rigid in the simulation. 30 x 30 x 2 aluminium gives 1 to 2 mm at the tyre at half
-  reach.
+- **Arms count towards stiffness.** Engineering the arms showed that they give in series with the shin's drive. The first figures
+  counted only bending and were far too kind; see the section on bending arms and shin above.
 - **A single-rod shin sticks up 610 mm above the arms when standing.** A telescoping shin, which the simulation draws, avoids that.
 - **Motors are drawn** on the design and drive pages, in any of the layouts.
 - **Test drives can be replayed.** `tests.html` plays them back, successes and failures. Make them with `research/record.ts` (see
@@ -136,18 +174,22 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. **Discuss `engineering.md`:** materials, shin type, arm section, how the shin is guided and driven, and where the steering motor goes.
-   Placement hardly changes how it drives, so decide by how simple, stiff and light each build is.
-2. **Simulate flexible arms and shin** before choosing their sections.
-3. Find a light steering motor.
-4. Build the single-leg rig (drawing 4).
-5. Start training (`training.md`). **Needs a yes first:** installing and running MuJoCo. A learned driver might make more of lighter
-   legs than the rules do; compare two layouts then.
+1. **Start training a driver** (`training.md`), on the flexible simulation with stiffness varied from drive to drive.
+   Compare it with the rules on the same shoves, rigid and flexible, and on two motor layouts. **Needs a yes first:** installing
+   and running MuJoCo, which is far faster than Rapier, and faster still with the flexing.
+2. **Make the structure stiffer, aimed at twisting:** closed, wide arm sections and preloaded bearings that resist tilt, set
+   far apart. Then share the stiffness out over arms, bearings, guide, shin and the shin's drive.
+3. **Try telescoping shins in the simulation** before building, so the shin type is settled before the rig.
+4. Discuss `engineering.md`: materials, arm and shin sections, how the shin is guided and driven, where the steering motor goes.
+5. Find a light steering motor, then build the single-leg rig (drawing 4).
 
 ## Good to know
 
 - The strides for 203, 216, 305, 330 and 356 mm treads are older. 305 and 330 climb well; 203 and 356 haven't been driven with weight.
 - After changing the planner or driver, run `npm run research -- treads`: a change that helps one tread depth can hurt another.
+- `research/shoves.ts` reads `FLEX=draft` (or a variation, see `parseFlex` in `flex.ts`) for bending arms and shin, and `STEADY`
+  and `SMOOTH` for the driver's push against rocking and its gyro smoothing. Flexible drives with the draft want
+  `STEADY=2000 SMOOTH=0.02`. The defaults are still those of the rigid robot.
 - Judge balance over many shoved drives: 30 is too few to tell two strides apart. `SEED=101 npm run research -- shoves base 1` gives
   30 different shoves.
 - `prototype.md` covers the build, `training.md` the trained driver, `../research/README.md` the experiments.

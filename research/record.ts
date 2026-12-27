@@ -4,14 +4,16 @@
 //   record <set> count       prints how many drives the set has
 //   record index             gathers what the drives ended as into public/tests/index.json
 // Sets: shoves (30 shoves as research/shoves.ts, SEED 7), courses (every course, plain and nudged), and two of the motor
-// layouts in research/results/layouts with the same 30 shoves (as variant ... shoves, SEED 101).
+// layouts in research/results/layouts with the same 30 shoves (as variant ... shoves, SEED 101), and the first 30 again with
+// arms and shin that bend (flex-draft).
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { COURSES, type CourseName } from '../src/core/courses';
 import { PlanDriver } from '../src/core/driver';
 import { DEG, type Vec3 } from '../src/core/math';
 import { defaultSettings } from '../src/core/motors';
 import { TODAYS_LAYOUT, type MotorLayout } from '../src/core/parts';
-import { PhysicsSim } from '../src/core/physics-sim';
+import { DRAFT_FLEX, type Flex } from '../src/core/flex';
+import { PhysicsSim, type Links } from '../src/core/physics-sim';
 import { makePlan } from '../src/core/plan';
 import { parseSolution } from '../src/core/solution';
 import { strides } from '../src/core/stride-set';
@@ -25,7 +27,7 @@ const DT = 1 / 120;
 const EVERY = 4;
 
 interface Drive { course: CourseName; title: string; push?: { at: number; v: Vec3 } }
-interface TestSet { title: string; about: string; set: StrideSet; layout: MotorLayout; longest: number; drives: Drive[] }
+interface TestSet { title: string; about: string; set: StrideSet; layout: MotorLayout; longest: number; drives: Drive[]; flex?: Flex; links?: Links; steady?: number; smoothing?: number }
 
 function shoveList(seed: number) {
   const random = mulberry32(seed);
@@ -58,6 +60,7 @@ function sets(): Record<string, TestSet> {
     courses: { title: 'Every course', about: 'Today\'s robot and strides, each course plain and with a small nudge', set: strides, layout: TODAYS_LAYOUT, longest: 90, drives: courses },
     'layout-today': layoutSet('shin-end_steer-wheel_1', { shin: 'end', steer: 'wheel' }, 'Motors as today, one stride for all'),
     'layout-hub': layoutSet('shin-hub_steer-hub_1', { shin: 'hub', steer: 'hub' }, 'Shin and steering motors at the hub'),
+    'flex-draft': { title: 'Shoved, with arms and shin that bend', about: 'As "Shoved on the stairs", but the drafted arms (60 x 30 x 2 aluminium) and shin (30 x 30 x 2) bend and twist, and the bearings tilt (flex.ts). The driver pushes back on rocking at 2000 N per m/s and smooths its gyro over 20 ms', set: strides, layout: TODAYS_LAYOUT, longest: 45, drives: shoves(7), flex: DRAFT_FLEX, steady: 2000, smoothing: 0.02 },
   };
 }
 
@@ -69,7 +72,10 @@ function record(name: string, index: number) {
   const file = `${OUT}/${name}/${index}.json`;
   if (existsSync(file)) return;
   const course = COURSES[drive.course], s = defaultSettings(), plan = makePlan(course, ts.set);
-  const robot = ts.set.design, driver = new PlanDriver(robot, s, plan, true), sim = new PhysicsSim(robot, course, plan.poses[0].state, s.motors);
+  const robot = ts.set.design, driver = new PlanDriver(robot, s, plan, true);
+  if (ts.steady) driver.steady = ts.steady;
+  if (ts.smoothing) driver.smoothing = ts.smoothing;
+  const sim = new PhysicsSim(robot, course, plan.poses[0].state, s.motors, undefined, ts.links, ts.flex);
   const frames: number[][] = [], doing: [number, string][] = [];
   let pushed = !drive.push, pushT: number | null = null, t = 0, tick = 0;
   const peak = { yaw: 0, elbow: 0, slide: 0, steer: 0, drive: 0 };
@@ -109,7 +115,7 @@ function index() {
       const { title, course, end, time, along, length, push, peak } = JSON.parse(readFileSync(f, 'utf8'));
       return { index: i, title, course, end, time, along, length, push, peak };
     }).filter(Boolean);
-    return { name, title: ts.title, about: ts.about, layout: ts.layout, design: ts.set.design, drives };
+    return { name, title: ts.title, about: ts.about, layout: ts.layout, design: ts.set.design, flexing: !!ts.flex, drives };
   });
   writeFileSync(`${OUT}/index.json`, JSON.stringify(out));
   for (const s of out) console.log(`${s.name}: ${s.drives.filter((d: any) => d.end === 'arrived').length} of ${s.drives.length} arrived`);

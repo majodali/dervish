@@ -55,41 +55,43 @@ The table puts the choices in roughly the order they constrain each other. Each 
 
 ### Stiffness is the hardest requirement, and the arms count too
 
-The simulation says the shin must hold its wheel to at least 200 N/mm, with at most 0.5 mm of play (`status.md`). At 100 N/mm
-only a little was lost: 112 of 120 shoved drives arrived, against 115 when rigid. At 50 N/mm, 81 arrived. That stiffness is
-for everything between the hub and the wheel, in series: arm bending, joint bearings, carriage, drive and shin. The softest
-part dominates.
+The simulation now lets the arms and shin give (`flex.ts`; see `status.md`). Each tick it works out, by beam theory, how far
+the carriage drops and the shin tilts for each newton and newton-metre on them, for the arms' pose at that moment. That covers
+bending and twisting of both arms, tilt of the hip and elbow bearings, and bending of the shin and tilt of its guide. It then
+holds the carriage with springs that stiff. `npm run research -- flex-table` prints this table over the poses of a climb:
 
-The arms are the surprise. With the shin's peak force of 151 N at the end of a straight arm, 466 mm from the hip axis:
+| Bearings, N·m/rad | Arm section | Arms, kg per leg | Down at the carriage, N/mm | Share of that from twisting | Sideways at the tyre, N/mm |
+|---|---|---|---|---|---|
+| rigid | 40 x 20 x 2 aluminium | 0.56 | 55 | 78% | 7 |
+| rigid | ø36 x 1.5 carbon (as first drawn) | 0.23 | 46 | 78% | 6 |
+| rigid | 60 x 30 x 2 aluminium | 0.87 | 200 | 77% | 16 |
+| rigid | 80 x 40 x 2 aluminium | 1.17 | 492 | 77% | 22 |
+| 100 000 | 60 x 30 x 2 aluminium | 0.87 | 143 | 56% | 14 |
+| 100 000 | 80 x 40 x 2 aluminium | 1.17 | 250 | 39% | 20 |
+| 30 000 (draft) | 60 x 30 x 2 aluminium (draft) | 0.87 | 86 | 34% | 12 |
+| 30 000 | 80 x 40 x 2 aluminium | 1.17 | 116 | 18% | 15 |
+| 10 000 | 60 x 30 x 2 aluminium | 0.87 | 40 | 16% | 8 |
 
-| Arm section | Mass, kg/m | Stiffness at the carriage | Stress at the hip, MPa |
-|---|---|---|---|
-| ø36 x 1.5 carbon (as simulated) | 0.25 | 79 N/mm | 52 |
-| 40 x 20 x 2 aluminium | 0.60 | 91 N/mm | 32 |
-| 50 x 25 x 2 aluminium | 0.77 | 184 N/mm | 20 |
-| ø50 x 2 carbon | 0.47 | 284 N/mm | 20 |
-| 60 x 30 x 2 aluminium | 0.93 | 326 N/mm | 13 |
-| 60 x 30 x 3 aluminium | 1.36 | 460 N/mm | 9 |
+The first draft got this wrong. It treated each arm as a cantilever bending under the shin's weight, and found 326 N/mm for
+60 x 30 x 2. But the arms are folded at the elbow almost all the time, so the weight on the carriage also twists the upper arm,
+with the forearm as the lever. Twisting, not bending, sets the stiffness of a bare arm: three quarters of the give. Then come
+the bearings: each joint's moment tilts them, and a pair of thin-section bearings 30 mm apart, about 30 000 N·m/rad, halves
+the stiffness again. Sideways at the tyre, the shin, the arms' twist and the bearings together give only 12 N/mm.
 
-Strength is no problem with any of them. Stiffness is: a slim carbon tube alone would use up most of the allowance. These
-figures treat the arm as one cantilever, with rigid joints and hub, so a real arm will be softer. Aim for at least 300 N/mm
-from each part, so that the chain stays above about 150 N/mm.
+What that does to driving is in `status.md`. In short, the rule-based driver gets 68 of 120 shoved drives home with the
+draft parts, against 115 for a rigid robot. With 80 x 40 x 2 arms and bearings at 100 000 N·m/rad it gets 45 of 60, and with a
+40 x 40 x 2 shin 44 of 60. With 40 x 20 x 2 arms, none arrive.
 
-### Bending of the shin isn't simulated yet
+So for the arms, choose sections for twisting: closed, wide sections (a square or round tube beats a tall narrow box for
+its weight). And the joints need bearings that resist tilt: angular-contact or crossed-roller bearings, preloaded, as far
+apart as the housing allows.
 
-The simulation makes the shin and arms rigid in bending. The wheel's drive can push sideways on the tyre with 67 N (its 4 N·m
-limit); 37 N covers 99% of the time. Sideways give at the tyre, with the lower guide block as the fixed end:
+### The shin
 
-| Shin | Mass, kg/m | 315 mm, standing | 550 mm | 871 mm, fully down |
-|---|---|---|---|---|
-| 25 x 25 x 1.5 aluminium | 0.38 | 0.4 to 0.8 mm | 2.3 to 4.1 mm | 9 to 16 mm |
-| 30 x 30 x 2 aluminium | 0.60 | 0.2 to 0.3 mm | 1.0 to 1.8 mm | 4 to 7 mm |
-| 40 x 40 x 2 aluminium | 0.82 | 0.1 mm | 0.4 to 0.7 mm | 1.6 to 2.9 mm |
-| ø30 x 2 carbon | 0.27 | 0.2 to 0.4 mm | 1.1 to 1.9 mm | 4 to 8 mm |
-| ø25 x 1.5 steel | 0.87 | 0.3 to 0.5 mm | 1.3 to 2.4 mm | 5 to 10 mm |
-
-The shin is fully down only when reaching to a lower tread, when it carries little. But a few millimetres of give at the tyre
-may matter for balancing. Simulating the shin as a flexible beam is the next check before the shin's section is chosen.
+With the lower guide block as its fixed end, a 30 x 30 x 2 aluminium shin gives 0.2 to 0.3 mm sideways at the tyre standing
+(315 mm out), 1 to 2 mm at 550 mm and 4 to 7 mm fully down, for the 37 N that the wheel's drive needs 99% of the time. A
+40 x 40 x 2 shin gives about 40% of that, for 0.2 kg/m more, and drove nearly as well as the stiffer arms did. A 25 x 25 x 1.5
+shin gives about twice as much. These are now in the simulation (`FLEX=shin:40x40x2`).
 
 ## Materials
 
@@ -150,7 +152,9 @@ Rough cost, from sellers' pages and not checked:
 
 - **Telescoping shin or single rod**, for the robot itself. Telescoping needs no room above the arms, but has more parts and
   more play.
-- **Whether the arms and shin are stiff enough.** This needs the simulation to model them as flexible.
+- **How stiff is stiff enough.** With the draft parts the rule-based driver gets 68 of 120 shoved drives home, against 115 for a
+  rigid robot; stiffer arms or shin get it to about three in four. A trained driver may need less. Settle the sections once one
+  has been trained on the flexible simulation.
 - **Which steering motor.** It sets the lifted part's weight.
 - **Whether a learned driver would make more of lighter legs than today's rule-based one.** With lighter legs the tuner found
   quicker strides, but the balancer recovered from fewer shoves. A learned driver balances differently and might keep the
