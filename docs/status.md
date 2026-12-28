@@ -218,10 +218,10 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. **Start training a driver** (`training.md`), on the flexible simulation, sensing through `Sensors`, with stiffness and
+1. **Train a driver** (`training.md`; MuJoCo set up in `training/`, steps 1 to 3 done), next balancing on two wheels on the floor, on the flexible simulation, sensing through `Sensors`, with stiffness and
    every sensing figure varied from drive to drive. Compare it with the rules on the same shoves, rigid and flexible, with
-   perfect and realistic senses. **Needs a yes first:** installing
-   and running MuJoCo, which is far faster than Rapier, and faster still with the flexing.
+   perfect and realistic senses. MuJoCo on the GPU runs about
+   100 times as fast as Rapier on every core.
 2. **Make the structure stiffer, aimed at twisting:** closed, wide arm sections and preloaded bearings that resist tilt, set
    far apart. Then share the stiffness out over arms, bearings, guide, shin and the shin's drive.
 3. **Try telescoping shins in the simulation** before building, so the shin type is settled before the rig.

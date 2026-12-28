@@ -56,8 +56,11 @@ compare. Aim for 99% arriving without shoves and 95% with shoves up to 0.15 m/s,
 
 ## First steps
 
-1. Generate the MuJoCo model from `design.ts`, and check that it weighs, balances and stands like the Rapier one.
-2. Drive it with the existing rules, to see whether they fail in the same places.
-3. Measure how many robots fit on the GPU, and how fast.
+Steps 1 to 3 are done (28 December 2026); results in `training/README.md`.
+
+1. Generate the MuJoCo model from `design.ts`, and check that it weighs, balances and stands like the Rapier one. Done: they agree to 0.5 mm.
+2. Drive it with the existing rules, to see whether they fail in the same places. Done: they arrive unshoved, but only 71 of the
+   120 shoved drives arrive (115 in Rapier), and 31 to 56 with other contact settings.
+3. Measure how many robots fit on the GPU, and how fast. Done: about 5,000 simulated seconds per second with 8,000 robots.
 4. Train balancing on two wheels on the floor. It is the smallest test of the whole chain, down to playing the result in
    the browser.

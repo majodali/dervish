@@ -6,3 +6,7 @@ solutions/trash/
 solutions/saved/*.tmp
 # Made by research/record.ts; large, and quick to make again.
 public/tests/
+# Python environment and MuJoCo models: made by the commands in training/README.md.
+training/.venv/
+training/models/
+__pycache__/
