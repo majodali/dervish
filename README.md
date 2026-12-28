@@ -174,4 +174,5 @@ are telescoping tubes, the outer one fixed to the arm. Tube lengths follow from 
 
 Free for non-commercial use: the software under PolyForm Noncommercial 1.0.0, the documents and drawings under CC BY-NC-SA 4.0.
 Commercial use needs a separate licence. See [LICENSE.md](LICENSE.md). The design is published openly in
-[docs/disclosure.md](docs/disclosure.md).
+[docs/disclosure.md](docs/disclosure.md), archived on Zenodo as
+[10.5281/zenodo.25709018](https://doi.org/10.5281/zenodo.25709018).

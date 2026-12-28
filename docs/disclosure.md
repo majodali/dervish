@@ -5,6 +5,7 @@
 | Author | Matthew Liddle |
 | First made public | 18 December 2026, in the public repository https://github.com/majodali/dervish |
 | This version | 1, 27 December 2026 |
+| Archived | Zenodo, 28 December 2026, https://doi.org/10.5281/zenodo.25709018 (all versions: https://doi.org/10.5281/zenodo.25709017) |
 | Licence | CC BY-NC-SA 4.0 (see `LICENSE.md`) |
 
 This document describes a robot, its parts and the way it climbs, so that they are on public record as prior art. It describes the
