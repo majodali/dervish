@@ -1,12 +1,10 @@
 # Wheeled-leg robot that climbs stairs by pirouetting: technical disclosure
 
-**DRAFT for review. Not yet submitted to any disclosure service.**
-
 | | |
 |---|---|
 | Author | Matthew Liddle |
 | First made public | 18 December 2026, in the public repository https://github.com/majodali/dervish |
-| This version | 27 December 2026 |
+| This version | 1, 27 December 2026 |
 | Licence | CC BY-NC-SA 4.0 (see `LICENSE.md`) |
 
 This document describes a robot, its parts and the way it climbs, so that they are on public record as prior art. It describes the
@@ -151,7 +149,18 @@ Each is disclosed with any of the above:
 - Hub height or tilt adjusted for rough ground, slopes or ramps.
 - A single-leg test rig: one shin assembly under a weighted sled on a frame (`docs/drawings/4-shin-test-rig.svg`).
 
-## 9. Where to find more
+## 9. Figures
+
+Drawn from the simulated design. Dimensions in millimetres.
+
+- Figure 1: general arrangement, plan and elevations (`docs/drawings/1-general-arrangement.svg`).
+- Figure 2: one leg, with the hub in section (`docs/drawings/2-leg-assembly.svg`).
+- Figure 3: shin, carriage, steering and wheel (`docs/drawings/3-shin-and-carriage.svg`).
+- Figure 4: single-leg test rig (`docs/drawings/4-shin-test-rig.svg`).
+- Figure 5: the robot climbing stairs, in simulation (`docs/renderings/climbing-stairs.png`).
+- Figure 6: a leg and its motors, close up (`docs/renderings/leg-motors-close.png`).
+
+## 10. Where to find more
 
 Everything referred to here is in the public repository, with its history from 17 December 2026: the simulation and its source
 code, results of the simulated tests (`research/results/`), the status of the work (`docs/status.md`), the prototype plan

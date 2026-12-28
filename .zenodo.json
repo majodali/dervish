@@ -1,0 +1,20 @@
+{
+  "title": "Dervish: a wheeled-leg robot that climbs stairs by pirouetting (simulation, design and technical disclosure)",
+  "upload_type": "software",
+  "creators": [
+    {
+      "name": "Liddle, Matthew"
+    }
+  ],
+  "description": "<p>A three-legged wheeled robot that climbs stairs by turning its body 120° per step while lifting one wheel at a time, balancing on the other two. This archive holds the simulation, the engineering drafts and drawings, and a technical disclosure (docs/disclosure.md and docs/disclosure.pdf) published as prior art.</p><p>Licences: software under PolyForm Noncommercial 1.0.0, documents and drawings under CC BY-NC-SA 4.0; see LICENSE.md. Commercial use needs a separate licence.</p>",
+  "keywords": [
+    "stair climbing",
+    "wheeled-leg robot",
+    "wheel-legged robot",
+    "three-legged robot",
+    "mobile robot",
+    "defensive publication",
+    "prior art",
+    "robot simulation"
+  ]
+}
