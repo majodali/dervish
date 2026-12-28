@@ -58,7 +58,7 @@ compare. Aim for 99% arriving without shoves and 95% with shoves up to 0.15 m/s,
 
 ## First steps
 
-All four are done (28 December 2026); results in `training/README.md`.
+All five are done (28 December 2026); results in `training/README.md`.
 
 1. Generate the MuJoCo model from `design.ts`, and check that it weighs, balances and stands like the Rapier one. Done: they agree to 0.15 mm.
 2. Drive it with the existing rules, to see whether they fail in the same places. Done: they arrive unshoved, in 29.6 s
@@ -69,4 +69,9 @@ All four are done (28 December 2026); results in `training/README.md`.
    browser. Done: with realistic sensing and shoves it stays up 99.9% of the time in MuJoCo and 50 of 50 in Rapier, which
    it never trained in, and plays on the drive page.
 
-Next: the same pose on flexible arms and shin (sprung joints in MuJoCo), then the pirouette on the floor.
+5. The same on arms and shin that bend, with stiffness and play varied. Done: on the drafted parts it stays up 100% of the
+   time in MuJoCo and 50 of 50 in Rapier, without its arms straining; in MuJoCo it also stays up at 0.15 times their
+   stiffness and with 1° of play.
+
+Next: the pirouette on the floor, following the plan, rewarded for keeping to it and for a smooth hub path; then one low
+step; then the full stairs, adding a reward for time once it is reliable.

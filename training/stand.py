@@ -1,8 +1,11 @@
 """Stands the robot still for 3 s and prints where it settles, to compare with research/stand.ts (Rapier).
 
-  training/.venv/bin/python training/stand.py
+  training/.venv/bin/python training/stand.py [--rapier] [--flex]
+
+--flex: the drafted arms and shin give, in both.
 """
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,7 +15,8 @@ import numpy as np
 
 from dervish.robot import Robot, load
 
-model, meta = load("up-the-stairs")
+flex = "--flex" in sys.argv
+model, meta = load("up-the-stairs-flex" if flex else "up-the-stairs")
 data = mujoco.MjData(model)
 robot = Robot(model, meta)
 still = np.zeros((meta["legs"], 5))
@@ -31,7 +35,7 @@ mine = {
     "pressing": robot.pressing(data).tolist(),
     "wobble": max(late) - min(late),
 }
-theirs = json.loads(subprocess.run(["node", "node_modules/.cache/stand.mjs"], cwd=Path(__file__).resolve().parent.parent, capture_output=True, text=True, check=True).stdout) if "--rapier" in sys.argv else None
+theirs = json.loads(subprocess.run(["node", "node_modules/.cache/stand.mjs"], cwd=Path(__file__).resolve().parent.parent, capture_output=True, text=True, check=True, env=os.environ | ({"FLEX": "draft"} if flex else {})).stdout) if "--rapier" in sys.argv else None
 for name, got in [("MuJoCo", mine)] + ([("Rapier", theirs)] if theirs else []):
     print(f"{name:7s} hub {np.round(np.array(got['hub']) * 1000, 2)} mm, wobble in the last second {got['wobble'] * 1000:.3f} mm")
     print(f"        wheels press {np.round(got['pressing'], 1)} N (weight {meta['totalMass'] * 9.81:.1f} N), slides {np.round(np.array(got['slides']) * 1000, 2)} mm")

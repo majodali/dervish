@@ -16,6 +16,7 @@ import { initCollision, validate, type Report } from '../core/validate';
 import { LearnedBalancer, balancePose, type Policy } from '../core/learned';
 import { makePlan } from '../core/plan';
 import { REALISTIC, Sensors } from '../core/sensing';
+import { DRAFT_FLEX } from '../core/flex';
 import type { RobotState } from '../core/kinematics';
 import trained from '../../training/policies/balance.json';
 import { BAD_COLOUR, LEG_COLOURS, SceneView } from './scene';
@@ -33,7 +34,7 @@ const TYRE_GIVE = 0.0015;
 /** Control steps per second. */
 const RATE = 120;
 
-const options = { course: 'Up the stairs' as CourseName, follow: true, com: true, clearance: true, trails: true, error: 0, push: 0.15, pace: 1, weight: true, motors: true, seeThrough: true, learned: false };
+const options = { course: 'Up the stairs' as CourseName, follow: true, com: true, clearance: true, trails: true, error: 0, push: 0.15, pace: 1, weight: true, motors: true, seeThrough: true, learned: false, flex: false };
 /** Where the shin and steering motors are drawn. The simulated robot's weights don't change with it. */
 const layout: MotorLayout = { ...TODAYS_LAYOUT };
 /** What the robot sees. The real steps may differ a little. */
@@ -106,9 +107,10 @@ function restart() {
     learned = null;
     if (options.learned && options.weight) {
       const start = balanceStart();
-      sim = new PhysicsSim(design, reality(), start, settings.motors);
+      sim = new PhysicsSim(design, reality(), start, settings.motors, undefined, undefined, options.flex ? DRAFT_FLEX : undefined);
       learned = { driver: new LearnedBalancer(design, trained as unknown as Policy, start, trainedLift), eyes: new Sensors(REALISTIC, Math.floor(Math.random() * 1e6)), home: start.body.p };
-    } else sim = new (options.weight ? PhysicsSim : RobotSim)(design, reality(), plan.poses[0].state, settings.motors);
+    } else if (options.weight) sim = new PhysicsSim(design, reality(), plan.poses[0].state, settings.motors, undefined, undefined, options.flex ? DRAFT_FLEX : undefined);
+    else sim = new RobotSim(design, reality(), plan.poses[0].state, settings.motors);
     view.lookAt(sim.state.body.p);
   } else {
     driver = null;
@@ -236,6 +238,7 @@ function buildPanel() {
   driving.add(options, 'pace', 0.1, 2, 0.1).name('Playback speed');
   driving.add(options, 'weight').name('Weight and momentum').onChange(restart);
   driving.add(options, 'learned').name('Learned: balance on two wheels').onChange(restart);
+  driving.add(options, 'flex').name('Arms and shin bend (drafted parts)').onChange(restart);
   driving.add(options, 'push', 0.02, 0.6, 0.01).name('Push (m/s)');
   driving.add({ push }, 'push').name('Push the robot (P)');
   driving.add(options, 'error', -10, 10, 0.5).name('Steps really higher by (mm)').onFinishChange(restart);

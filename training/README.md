@@ -11,7 +11,7 @@ This computer's Python lacks `ensurepip`, so the environment is made without pip
 python3 -m venv --without-pip training/.venv
 curl -sSfL -o /tmp/get-pip.py https://bootstrap.pypa.io/get-pip.py && training/.venv/bin/python /tmp/get-pip.py
 training/.venv/bin/pip install mujoco numpy mujoco-warp torch rsl-rl-lib
-npm run mjcf             # writes training/models/<course>.xml, balance.xml and robot.json from the design
+npm run mjcf             # writes training/models/<course>.xml, balance.xml, their -flex versions and robot.json from the design
 ```
 
 Run `npm run mjcf` again whenever the design or strides change. Tested with MuJoCo 4.2, MuJoCo Warp 4.2, PyTorch 2.16, rsl-rl 6.1 and an RTX 3090.
@@ -20,12 +20,13 @@ Run `npm run mjcf` again whenever the design or strides change. Tested with MuJo
 
 | File | What it does |
 |---|---|
-| `../tools/mjcf.ts` | Writes each course and the robot as MJCF, from the same design, parts, masses and inertias as `physics-sim.ts`, and `balance.xml`: the robot on a bare floor in the pose it learns to balance in. Rigid arms; robot parts don't collide with each other |
-| `dervish/robot.py` | Loads a model, reads joints as `LegJoints` do, and drives the motors with `physics-sim.ts`'s motor law. `MJ_CONE`, `MJ_SOLREF`, `MJ_FRICTION`, `MJ_IMPRATIO`, `MJ_TIMESTEP` try other contact settings |
-| `dervish/balance.py` | Step 4's task on the GPU: thousands of robots balancing on two wheels, each with its own friction, contact stiffness, hub mass, motor strength, sensing errors and delay, shoved now and then. In rsl-rl's form |
-| `balance.py` | `train` trains it with PPO (logs and checkpoints in `runs/`, not kept) and writes `policies/balance.json`; `test` tries a policy on 2,048 robots |
+| `../tools/mjcf.ts` | Writes each course and the robot as MJCF, from the same design, parts, masses and inertias as `physics-sim.ts`, and `balance.xml`: the robot on a bare floor in the pose it learns to balance in. Robot parts don't collide with each other. The `-flex` versions hang each carriage on three unsprung joints (drop, and the shin's tilt about x and y), as `physics-sim.ts` does |
+| `dervish/flex.py` | Holds those joints as stiffly as the arms, bearings, shin and guide would, by beam theory, for the pose at that moment: `physics-sim.ts`'s `compliance` and `flexes`, for thousands of robots at once. Same stiffness to every figure; the drafted parts' sizes come in `robot.json` |
+| `dervish/robot.py` | Loads a model, reads joints as `LegJoints` do, and drives the motors with `physics-sim.ts`'s motor law. `MJ_CONE`, `MJ_SOLREF`, `MJ_FRICTION`, `MJ_IMPRATIO`, `MJ_CONDIM`, `MJ_TORSION`, `MJ_TIMESTEP` try other contact settings. With a `-flex` model, it holds the flexing joints too |
+| `dervish/balance.py` | Step 4's task on the GPU: thousands of robots balancing on two wheels, each with its own friction, contact stiffness, hub mass, motor strength, sensing errors and delay, and (unless `flex=False`) stiffness and play, shoved now and then. In rsl-rl's form |
+| `balance.py` | `train` trains it with PPO (logs and checkpoints in `runs/`, not kept) and writes `policies/balance.json`; `test` tries a policy on 2,048 robots, `--sweep` on stiffer and softer parts and more play; `--rigid` for the rigid model |
 | `policies/balance.json` | The trained balancer: a small network (54 in, two layers of 128, 18 out), run in the browser and in Rapier by `src/core/learned.ts` |
-| `stand.py` | Stands the robot for 3 s; `--rapier` compares with `research/stand.ts` |
+| `stand.py` | Stands the robot for 3 s; `--rapier` compares with `research/stand.ts`; `--flex` with the drafted parts giving, in both |
 | `drive.py` | One drive in MuJoCo by the rule-based driver, through `research/bridge.ts`. `--shove at,angle,size,turn`; `SENSE` etc. passed on |
 | `shoves.py` | The shoved drives of `research/shoves.ts`, same shoves for the same `SEED`, in parallel (`POOL`) |
 | `bench.py` | How many robots MuJoCo Warp steps at once on the GPU, and how fast |
@@ -98,4 +99,57 @@ their strength 0% of the time in MuJoCo and 2% in Rapier, where the arms work ha
 Try it: on the drive page, tick **Learned: balance on two wheels** (it plays in Rapier, with `REALISTIC` sensing; Push
 shoves it). In Node: `research/balance.ts` (see `../research/README.md`).
 
-Not yet: the flexible arms and shin (MuJoCo's model is rigid), and anything but standing still.
+Not yet: the flexible arms and shin (step 5, below), and anything but standing still.
+
+## Step 5: balancing on arms and shin that bend (28 December 2026)
+
+**The model.** As in Rapier, the give of the arms, their bearings, the shin and its guide is lumped at the carriage. The
+carriage can drop, and the shin can tilt about two level axes. In MuJoCo these are three joints per leg with no springs of
+their own. `dervish/flex.py` pulls them back with Rapier's 3 by 3 stiffness for the arms' pose at that moment, worked out
+again every control step. MuJoCo needs no tiny bodies between the joints, and no shorter steps: the fastest ringing is
+about 60 Hz, well within 960 steps a second. Training runs as fast as on the rigid model.
+
+**Checked against Rapier, with the drafted parts:**
+- The stiffness matrices agree to every figure.
+- Standing, the hub sags 0.42 mm in MuJoCo and 0.36 mm in Rapier, and the axles agree to 0.4 mm.
+- Knocked down and sideways, both peak at 0.86 to 0.88 mm and ring at about 14 Hz, with the same decay. Sideways, MuJoCo
+  settles a little more slowly, leaving 0.1 mm.
+
+**Training.** The same task as step 4, now on bending parts, with stiffness and play varied per robot:
+- Each robot is 0.3 to 3 times as stiff as the drafted parts, with up to 0.5° of play in the arm bearings and the guide.
+- Training started from step 4's policy: 1,500 iterations (18 minutes), then 1,500 more with a new penalty (24 minutes).
+- That penalty is on the arms' effort. Without it, the policy learned to let the standing legs push against each other
+  through the floor, which soft arms make cheap. In MuJoCo it passed every test, but in Rapier, where contacts grip harder,
+  its arms ran flat out 32% of the time on rigid arms and 8% on the drafted parts. With the penalty: 4% and 0%.
+
+**Before retraining**, step 4's policy already coped with the drafted parts, though not with softer ones:
+- In MuJoCo, 100% of robots stayed up on the drafted parts, 79% at half their stiffness, and 66% at a quarter.
+- In Rapier, 50 of 50 stayed up on both. The rule-based driver arrives in only 54 to 68 of 120 drives on the drafted parts.
+
+**Results** (realistic sensing, shoves up to 0.15 m/s unless stated):
+
+| Test | MuJoCo | Rapier, 50 runs |
+|---|---|---|
+| Drafted parts | 100% of 2,048 stay up, 40 mm from home (median; worst 105 mm) | 50 stay up, 40 mm (worst 66 mm); arms at 95% of strength 0% of the time |
+| Drafted parts, perfect sensing / no shoves | 100% / 100% | |
+| Half as stiff | 100% of 1,024 | 50; 0% |
+| Stiffness 0.15, 0.25, 0.35 and 2 times the drafted parts | 100% of 1,024 each | |
+| Play of 0.1, 0.25, 0.5 and 1° in bearings and guide | 100% of 1,024 each | 50 at 0.5°; 0% |
+| Rigid | 100% of 2,048 | 50; 3.9% |
+| Drafted parts, shoves up to 0.25 m/s | | 50; 2.5% |
+| Rigid, shoves up to 0.25 m/s | | 50 (step 4's policy: 34); 16% |
+
+Arm effort averages 4% of strength in MuJoCo, and 5 to 17% in Rapier, depending on stiffness.
+
+**What it says about stiffness and play.** Standing on two wheels, a trained driver needs much less stiffness than the rules:
+none of the stiffnesses tried, down to 0.15 times the drafted parts, made it fall. Nor did up to 1° of play. Balancing on the
+spot is the easy case, though. The limits that matter will come from the pirouette and the stairs, and the sweep in
+`balance.py test --sweep` is ready to measure them.
+
+`policies/balance.json` is now this policy; step 4's figures above are for the one before it.
+
+Not in the model yet: the springs and play of the shin's and steering's drives (`links` in `physics-sim.ts`), and sideways
+bending of the arms, which Rapier leaves out too.
+
+Try it: on the drive page, tick **Learned: balance on two wheels** and **Arms and shin bend (drafted parts)**. The second
+box works for the rules too. In Node: `FLEX=draft npm run research -- balance`, with `STIFF` and `PLAY` (degrees) to vary them.

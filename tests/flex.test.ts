@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { box, DRAFT_FLEX, tube, type Flex } from '../src/core/flex';
+import { box, DRAFT_FLEX, scaleFlex, tube, type Flex } from '../src/core/flex';
 import { compliance } from '../src/core/physics-sim';
 import type { Vec3 } from '../src/core/math';
 
@@ -36,5 +36,13 @@ describe('flex', () => {
     expect(shin[1][1] - rigid[1][1]).toBeCloseTo(0.5 / (3 * DRAFT_FLEX.shin.up), 9);
     const joints = compliance([0, 0, 0], [0.2, 0, 0], [0.45, 0, 0], x, y, z, only({ joint: { stiffness: 1e4, play: 0 } }), 0.5);
     expect(joints[0][0] - rigid[0][0]).toBeCloseTo((0.45 ** 2 + 0.25 ** 2) / 1e4, 9);
+  });
+
+  it('scales every stiffness, so the carriage gives that much less', () => {
+    const q: Vec3[] = [[0, 0, 0], [0.2, 0, 0], [0.2, 0.25, 0]];
+    const C1 = compliance(q[0], q[1], q[2], x, y, z, DRAFT_FLEX, 0.5);
+    const C2 = compliance(q[0], q[1], q[2], x, y, z, scaleFlex(DRAFT_FLEX, 2, 0.01), 0.5);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) expect(C2[i][j]).toBeCloseTo(C1[i][j] / 2, 12);
+    expect(scaleFlex(DRAFT_FLEX, 2, 0.01).joint.play).toBe(0.01);
   });
 });

@@ -5,7 +5,8 @@
  *   npm run research -- balance
  *
  * Environment: RUNS (default 50), SENSE (as shoves.ts; default real; perfect for none), SHOVE (largest, m/s; default 0.15), SEED,
- * POLICY (another policy file), SHOW=1 to print each second.
+ * POLICY (another policy file), SHOW=1 to print each second. FLEX=draft (or a variation, see parseFlex) for arms and shin that
+ * give, STIFF to make them that many times as stiff, PLAY for that much play in the bearings and guide, degrees.
  */
 import { readFileSync } from 'node:fs';
 import { COURSES } from '../src/core/courses';
@@ -16,6 +17,7 @@ import { makePlan } from '../src/core/plan';
 import { ERRORLESS, Sensors, parseSensing } from '../src/core/sensing';
 import { strides } from '../src/core/stride-set';
 import { initCollision } from '../src/core/validate';
+import { parseFlex, scaleFlex } from '../src/core/flex';
 
 await initCollision();
 const policy = JSON.parse(readFileSync(process.env.POLICY ?? 'training/policies/balance.json', 'utf8')) as Policy;
@@ -29,6 +31,8 @@ const sensing = process.env.SENSE === 'perfect' ? ERRORLESS : parseSensing(proce
 const most = Number(process.env.SHOVE ?? 0.15);
 const seed = Number(process.env.SEED ?? 1);
 const dt = 1 / policy.rate;
+const drafted = parseFlex(process.env.FLEX);
+const flex = drafted && scaleFlex(drafted, Number(process.env.STIFF ?? 1), process.env.PLAY ? (Number(process.env.PLAY) * Math.PI) / 180 : undefined);
 
 let a = seed >>> 0;
 const random = () => {
@@ -44,7 +48,7 @@ const furthest: number[] = [];
 let straining = 0, steps = 0;
 const rms = { yaw: 0, elbow: 0, slide: 0, steer: 0, drive: 0 };
 for (let run = 0; run < runs; run++) {
-  const sim = new PhysicsSim(d, course, start, defaultSettings().motors);
+  const sim = new PhysicsSim(d, course, start, defaultSettings().motors, undefined, undefined, flex);
   const eyes = new Sensors(sensing, seed * 1000 + run);
   const driver = new LearnedBalancer(d, policy, start, lifted);
   let next = 0.5 + 2.5 * random();

@@ -60,6 +60,16 @@ export const DRAFT_FLEX: Flex = {
   substeps: 0,
 };
 
+/** Every part `times` as stiff (sections, bearings, guide), with `play` (rad) in the bearings and the guide if given. */
+export function scaleFlex(f: Flex, times: number, play?: number): Flex {
+  const s = (x: Section): Section => ({ ...x, up: x.up * times, side: x.side * times, twist: x.twist * times });
+  return {
+    ...f, arm: s(f.arm), shin: s(f.shin),
+    joint: { stiffness: f.joint.stiffness * times, play: play ?? f.joint.play },
+    guide: { stiffness: f.guide.stiffness * times, play: play ?? f.guide.play },
+  };
+}
+
 /** Springs in series. */
 export const series = (...k: number[]) => 1 / k.reduce((sum, x) => sum + 1 / x, 0);
 

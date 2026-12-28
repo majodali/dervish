@@ -22,6 +22,10 @@ def load(course: str = "up-the-stairs"):
         model.geom_friction[:, 0] = float(os.environ["MJ_FRICTION"])
     if os.environ.get("MJ_IMPRATIO"):
         model.opt.impratio = float(os.environ["MJ_IMPRATIO"])
+    if os.environ.get("MJ_CONDIM"):
+        model.geom_condim[:] = int(os.environ["MJ_CONDIM"])
+    if os.environ.get("MJ_TORSION"):
+        model.geom_friction[:, 1] = float(os.environ["MJ_TORSION"])
     if os.environ.get("MJ_TIMESTEP"):
         model.opt.timestep = float(os.environ["MJ_TIMESTEP"])
     meta = json.loads((MODELS / "robot.json").read_text())
@@ -55,6 +59,21 @@ class Robot:
         tyre = lambda k: mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, f"tyre{k}")
         self.tyres = [tyre(k) for k in range(legs)]
         self.hub = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "hub")
+        # A -flex model: arms and shin that give (dervish/flex.py).
+        self.springs = None
+        if mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "drop0") >= 0:
+            from dervish.flex import Springs
+            self.springs = Springs(model, meta, "cpu", 1)
+
+    def flex(self, data):
+        """Sets the forces holding the flexing joints, for one physics step."""
+        import torch
+        s = self.springs
+        if data.time == 0:
+            mujoco.mj_kinematics(self.model, data)
+        T = lambda a: torch.as_tensor(np.asarray(a), dtype=torch.float32)[None]
+        s.update(T(data.qpos), T(data.xpos), T(data.xmat[s.forearm.numpy()].reshape(-1, 3, 3)))
+        data.qfrc_applied[s.vadr.numpy()] = s.forces(T(data.qpos), T(data.qvel))[0].numpy()
 
     def joints(self, data) -> np.ndarray:
         """Legs x (yaw, elbow, slide, steer, drive): radians, metres for the slide, and the wheel's turn."""
@@ -79,6 +98,8 @@ class Robot:
         # The model's actuators subtract onSpeed * speed themselves, and keep the total within strength.
         out = known + self.on_speed * wanted + self.on_position * (self.targets - at)
         data.ctrl[self.act] = out
+        if self.springs is not None:
+            self.flex(data)
         return np.clip(out - self.on_speed * self.speeds(data), -self.strength, self.strength)
 
     def pressing(self, data) -> np.ndarray:

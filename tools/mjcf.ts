@@ -6,7 +6,9 @@
  * Built as physics-sim.ts builds it: every body starts unturned, at the first pose of the course's plan, with the same masses
  * and inertias (rods with what sits at their far end; the fork a quarter of the wheel). Joints read as `LegJoints` do: the
  * slide is the distance down from the arm to the axle. Robot parts collide with the course but not with each other, as in
- * Rapier for now. The arms are rigid; give in the arms and shin comes later, as sprung joints.
+ * Rapier for now. With `flex`, the carriage hangs from the forearm on three joints, as in physics-sim.ts: it drops, and the
+ * shin tilts about x and then y. They have no springs of their own: training/dervish/flex.py pulls them back as hard as beam
+ * theory says the arms and shin would, for the pose at that moment, as physics-sim.ts's flexes() does.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { COURSES } from '../src/core/courses';
@@ -22,6 +24,7 @@ import { strides } from '../src/core/stride-set';
 import { GRAVITY } from '../src/core/dynamics';
 import { initCollision } from '../src/core/validate';
 import { balancePose } from '../src/core/learned';
+import { DRAFT_FLEX } from '../src/core/flex';
 
 // As in physics-sim.ts.
 const TICK = 1 / 960;
@@ -90,7 +93,7 @@ function tyre(d: RobotDesign, axle: Vec3): string {
 }
 
 /** `course`: what to stand on; null for a bare floor, as for learning to balance. */
-export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeof makeCourse>[0] | null, title: string): string {
+export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeof makeCourse>[0] | null, title: string, flex = false): string {
   for (const k of Object.keys(named)) delete named[k];
   const parts = robotParts(d, state);
   const { mass } = d;
@@ -111,9 +114,14 @@ export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeo
       ${on('thigh', q.hip)}
       <body name="forearm${leg}" pos="${v3(sub(q.knee, q.hip))}">
         <joint name="elbow${leg}" type="hinge" axis="0 0 1" ref="${f(j.elbow)}"/>
-        ${rod(q.knee, q.ankle, mass.forearm, mass.carriage, d.linkRadius)}
-        ${on('forearm', q.knee)}
-        <body name="shin${leg}" pos="${v3(sub(q.ankle, q.knee))}">
+        ${rod(q.knee, q.ankle, mass.forearm, flex ? 0 : mass.carriage, d.linkRadius)}
+        ${on('forearm', q.knee)}${flex ? `
+        <body name="carriage${leg}" pos="${v3(sub(q.ankle, q.knee))}">
+          <joint name="drop${leg}" type="slide" axis="0 0 1"/>
+          <inertial pos="0 0 0" mass="${f(mass.carriage)}" diaginertia="0.0015 0.0015 0.0015"/>` : ''}
+        <body name="shin${leg}" pos="${flex ? '0 0 0' : v3(sub(q.ankle, q.knee))}">${flex ? `
+          <joint name="tiltx${leg}" type="hinge" axis="1 0 0"/>
+          <joint name="tilty${leg}" type="hinge" axis="0 1 0"/>` : ''}
           <joint name="slide${leg}" type="slide" axis="0 0 -1" ref="${f(j.slide)}"/>
           ${rod(q.ankle, q.axle, mass.shin, 0, d.shinRadius)}
           ${on('shin', q.ankle)}
@@ -127,7 +135,8 @@ export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeo
               <geom name="tyre${leg}" type="mesh" mesh="tyre${leg}" ${robot}/>
             </body>
           </body>
-        </body>
+        </body>${flex ? `
+        </body>` : ''}
       </body>
     </body>`;
   });
@@ -178,12 +187,14 @@ for (const name of names) {
   const state = plan.poses[0].state;
   starts[slug(name)] = state;
   writeFileSync(`training/models/${slug(name)}.xml`, mjcf(strides.design, state, course as never, name));
+  writeFileSync(`training/models/${slug(name)}-flex.xml`, mjcf(strides.design, state, course as never, `${name}, flexible`, true));
 }
 // Balancing on two wheels on a bare floor: where the first climb up the stairs has a wheel highest, moved to the middle of
 // the floor and kept still.
 const { state: at, lifted, pose } = balancePose(strides.design, makePlan(COURSES['Up the stairs'] as never, strides));
 const balance: RobotState = { body: { ...at.body, p: [0, 0, at.body.p[2]] }, legs: at.legs };
 writeFileSync('training/models/balance.xml', mjcf(strides.design, balance, null, 'balancing on two wheels'));
+writeFileSync('training/models/balance-flex.xml', mjcf(strides.design, balance, null, 'balancing on two wheels, flexible', true));
 writeFileSync('training/models/robot.json', JSON.stringify({
   note: 'Made by tools/mjcf.ts; don\'t edit.',
   legs: strides.design.legs,
@@ -197,5 +208,8 @@ writeFileSync('training/models/robot.json', JSON.stringify({
   totalMass: (() => { const m = strides.design.mass; return m.hub + strides.design.legs * (m.thigh + m.elbow + m.forearm + m.carriage + m.shin + m.wheel); })(),
   starts,
   balance: { state: balance, lifted, pose },
+  // The drafted arms and shin (flex.ts): bending stiffness up and down and twisting stiffness, N m²; bearings and guide, N m/rad
+  // and play, rad; damping as a share of critical.
+  flex: { arm: { up: DRAFT_FLEX.arm.up, twist: DRAFT_FLEX.arm.twist }, shin: { up: DRAFT_FLEX.shin.up }, joint: DRAFT_FLEX.joint, guide: DRAFT_FLEX.guide, damping: DRAFT_FLEX.damping },
 }, null, 1));
 console.log(`wrote ${names.length} models to training/models`);
