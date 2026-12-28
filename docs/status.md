@@ -21,7 +21,7 @@ Updated 27 December 2026. Start here.
 
 ## Working
 
-- Planning and driving with weight, up and down stairs and over obstacles. All 111 tests pass.
+- Planning and driving with weight, up and down stairs and over obstacles. All 116 tests pass.
 - Shoved drives on the usual stairs: 372 of 390 arrive (187 of 195 up, 185 of 195 down), with the stride `now3`, in use since 19 December.
 - Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
 
@@ -32,6 +32,47 @@ Updated 27 December 2026. Start here.
 - Nudged drives over the low platform: 48 of 48 arrive.
 - Weakest: climbing treads under 229 mm, which are narrower than the 10" we design for. At 216 and 222 mm, 10 of 12 arrive.
 - The tuner drives each stride ten times up and ten times down before accepting it, and searches again if fewer than eight arrive either way.
+
+## Answered: the rule-based driver needs perfect senses
+
+Until now the driver knew exactly where the robot was, how it leaned and how fast it tipped, at the very moment. Now it can
+sense as a real robot would (`sensing.ts`; `SENSE=real` in `research/shoves.ts`):
+- late by a control step, though carried forward by the speeds it measured
+- a lean error that wanders, as from an accelerometer that feels the robot's own accelerations
+- gyro noise and offset, encoder noise
+- position from odometry that drifts and cameras that correct it 10 times a second, 50 ms late, to 5 mm
+- a wheel felt as down only once it carries 10 N
+- stairs seen a few millimetres off
+
+Joints aren't delayed, because each motor's own controller holds its joint far faster. With `none` the drives are exactly as before.
+
+| Robot | Perfect senses | Realistic | Better parts |
+|---|---|---|---|
+| Rigid | 115 of 120 | 3 | 45 |
+| Draft flex | 68 of 120 | 0 | 1 |
+
+Better parts means control at 240 Hz with 4 ms of delay, lean known to 0.1°, and cameras 30 times a second, 30 ms late, to 3 mm.
+Even unshoved, the rigid robot falls with realistic senses, going up and going down. One error at a time, on 30 shoved drives that perfect
+senses bring 27 of home (`research/results/sensing`):
+
+- **Delay hurts most:** one 8 ms control step brings 13 home, and 4 ms at 240 Hz 17. Climbing suffers most. No single late
+  sense explains it: the gyro alone gives 21, the body's place alone (carried forward) 27. It is their coming late together.
+- **Lean must be known to 0.2° or better:** 0.5° gives 9, 0.2° 25, 0.1° 26. That rules out a plain accelerometer filter, and
+  calls for a good IMU, calibrated, perhaps helped by the legs' kinematics when three wheels are down.
+- **Position:** odometry and 10 Hz cameras give 20; 30 Hz, quicker cameras 24.
+- **The small errors add up:** contact, gyro noise, stairs, encoders and speeds each cost 0 to 2, together 9.
+
+What it means:
+- The rule-based driver was built, without anyone meaning it, on perfect and instant knowledge, and the simulation never said
+  otherwise. Its balance acts within a control step on what it senses.
+- Whatever drives the real robot must be developed with sensing like this in the loop. That decides it for training: the trained
+  driver learns with `Sensors` between it and the simulation, with every figure varied from drive to drive, and with a short
+  history of what it sensed and did, so that it can allow for delay.
+- It sets requirements for the parts: an IMU good to 0.2° while moving; a control loop of at least 240 Hz with little delay (a
+  CAN bus at 1 Mbit/s for 15 motors, or several buses); and cameras that locate the stairs at 30 Hz.
+- The rule-based driver could be made to cope, by predicting ahead in its balancing and filtering what it senses, but that is
+  the growing complexity a trained driver avoids. It stays useful as the reference plan for training, and for comparing designs
+  with perfect senses.
 
 ## Answered: arms and shin that bend are too much for the rule-based driver
 
@@ -177,8 +218,9 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. **Start training a driver** (`training.md`), on the flexible simulation with stiffness varied from drive to drive.
-   Compare it with the rules on the same shoves, rigid and flexible, and on two motor layouts. **Needs a yes first:** installing
+1. **Start training a driver** (`training.md`), on the flexible simulation, sensing through `Sensors`, with stiffness and
+   every sensing figure varied from drive to drive. Compare it with the rules on the same shoves, rigid and flexible, with
+   perfect and realistic senses. **Needs a yes first:** installing
    and running MuJoCo, which is far faster than Rapier, and faster still with the flexing.
 2. **Make the structure stiffer, aimed at twisting:** closed, wide arm sections and preloaded bearings that resist tilt, set
    far apart. Then share the stiffness out over arms, bearings, guide, shin and the shin's drive.
@@ -193,6 +235,9 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 - `research/shoves.ts` reads `FLEX=draft` (or a variation, see `parseFlex` in `flex.ts`) for bending arms and shin, and `STEADY`
   and `SMOOTH` for the driver's push against rocking and its gyro smoothing. Flexible drives with the draft want
   `STEADY=2000 SMOOTH=0.02`. The defaults are still those of the rigid robot.
+- `research/shoves.ts` reads `SENSE=real` (or `good`, or changes such as `real,delay:0.02,tiltError:0.0035`; see
+  `parseSensing` in `sensing.ts`) for realistic senses, and `RATE=240` for the driver to act 240 times a second. `good` wants `RATE=240`.
+  `research/sense-check.ts` drives once, unshoved, and prints what is sensed against what is so.
 - Judge balance over many shoved drives: 30 is too few to tell two strides apart. `SEED=101 npm run research -- shoves base 1` gives
   30 different shoves.
 - `prototype.md` covers the build, `training.md` the trained driver, `../research/README.md` the experiments.

@@ -7,6 +7,7 @@ Run one from the repo root with `npm run research -- <name> <arguments>`.
 |---|---|---|
 | `record` | Records test drives for `tests.html`: `npm run record -- <set> <index>`, then `npm run record -- index`. Sets: `shoves`, `courses`, `layout-today`, `layout-hub`, `flex-draft`; `npm run record -- <set> count` gives their sizes. Run many at once with `xargs -P`; output goes to `public/tests` (not committed) | as described |
 | `shoves` | How many of the same 30 shoved drives arrive, and how hard do the motors work? | joint (`yaw`, `elbow`, `slide`, `steer`, `drive`, `all` or `base`), times as strong |
+| `sense-check` | One unshoved drive with the driver sensing through `SENSE`: what it senses against what is so, every quarter second. `QUIET=1` prints only the outcome; `LATE=body,tipping` makes only those senses one step late; `COURSE=` another course | none |
 | `flex` | How far do the arms and shin give with the robot standing, and does the flexing simulation stay steady? | none; `FLEX` as for `shoves` |
 | `flex-table` | How stiff are the arms, bearings and shin at the carriage and tyre, by beam theory, over a climb? | none |
 | `leg-weight` | What do lighter legs and a faster shin do to the planned climb? | none |
@@ -41,6 +42,8 @@ with the old and new strides.
 `tuning/` six strides for each (`base_1` and `base_5` came out the same), and `driving/` the drives, 12 climbs with `SEED` 301 for all and the rest for the
 best two of each and `now3`.
 
+`shoves` also reads `SENSE` (`real`, `good` or variations; see `parseSensing` in `src/core/sensing.ts`) for realistic senses, `RATE` for
+how many times a second the driver acts (default 120), and `LATE` as for `sense-check`. Results in `results/sensing`; `good` runs at `RATE=240`.
 `shoves` also reads `FLEX` (arms and shin that bend: `draft`, or variations such as `arm:80x40x2,joint:100000:0`; see `parseFlex`
 in `src/core/flex.ts`), `STEADY` (the driver's push against rocking, N per m/s; 1500 by default) and `SMOOTH` (its gyro smoothing, s),
 and `COUNT` for fewer than 15 shoves each way. `results/flex` has the shoves (`SEED` 101 to 104, or 101 and 102) with them. Names give the

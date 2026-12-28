@@ -18,7 +18,10 @@ The planner stays. It knows the stairs and gives footholds, body path and timing
 driver, through the same interface:
 
 - **Sees** (`Senses`, and the plan): joint angles and speeds, tilt and its rate, which wheels touch, where body and wheels
-  are compared with the plan, and the next half second of the plan.
+  are compared with the plan, and the next half second of the plan. Always through `Sensors` (`sensing.ts`), never what the
+  simulation knows: late, noisy, and a few millimetres lost, with every figure varied from run to run. The rule-based driver
+  fails with such senses (`status.md`), so the trained one must learn with them, and sees the last few readings and commands, to
+  allow for delay.
 - **Does** (`Commands`): a speed for each of the 15 motors, 120 times a second.
 
 To begin with it adds small corrections to what the rules ask for. It then starts from something that often works. If
