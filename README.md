@@ -169,3 +169,9 @@ are telescoping tubes, the outer one fixed to the arm. Tube lengths follow from 
 - Directly connected links are not checked against each other; joint limits cover that.
 - Planted wheels steer along their path, so they never slip sideways; turning on the spot is allowed.
 - Balance is static: speeds and accelerations are ignored.
+
+## Licence
+
+Free for non-commercial use: the software under PolyForm Noncommercial 1.0.0, the documents and drawings under CC BY-NC-SA 4.0.
+Commercial use needs a separate licence. See [LICENSE.md](LICENSE.md). The design is published openly in
+[docs/disclosure.md](docs/disclosure.md).

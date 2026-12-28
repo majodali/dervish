@@ -8,6 +8,8 @@ Updated 27 December 2026. Start here.
   knee) and a bobbing hub were considered and dropped.
 - **Move weight inwards**, above all the shin and steering motors, even if the design gets more complicated. How is open.
 - Wheels use the full tread depth, every wheel steers, shins are vertical and slide. The centre of mass is free.
+- **Licensing** (27 December): free for non-commercial use, with a separate licence for commercial use (`LICENSE.md`). The design is
+  published openly as prior art (`disclosure.md`, a draft still to be reviewed and submitted to a disclosure service).
 - The upper body comes later. No arms or payload yet.
 - Rules drive the robot for now. A trained driver, and later vision, will replace them. I stopped tuning balance by hand.
 - Stairs: straight, up to 7¾" rise, at least 10" tread, 36" wide.
