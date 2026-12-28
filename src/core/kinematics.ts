@@ -66,7 +66,7 @@ export interface LegPoints {
   foot: FootPose;
 }
 
-const mountAngle = (d: RobotDesign, leg: number) => (2 * Math.PI * leg) / d.legs;
+export const mountAngle = (d: RobotDesign, leg: number) => (2 * Math.PI * leg) / d.legs;
 export const bodyRot = (b: BodyPose): Rot => rotFromYpr(b.yaw, b.pitch, b.roll);
 
 /** Angle between forearm and shin, held by the levelling linkage. 0 = straight, 180 = folded flat. */

@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { COURSES } from '../src/core/courses';
 import { makeCourse } from '../src/core/course';
 import type { RobotDesign } from '../src/core/design';
-import { legPoints, type RobotState } from '../src/core/kinematics';
+import { legPoints, mountAngle, type RobotState } from '../src/core/kinematics';
 import { add, scale, sub, type Rot, type Vec3 } from '../src/core/math';
 import { STRENGTH, defaultSettings } from '../src/core/motors';
 import { robotParts, type Part } from '../src/core/parts';
@@ -21,6 +21,7 @@ import { makePlan } from '../src/core/plan';
 import { strides } from '../src/core/stride-set';
 import { GRAVITY } from '../src/core/dynamics';
 import { initCollision } from '../src/core/validate';
+import { balancePose } from '../src/core/learned';
 
 // As in physics-sim.ts.
 const TICK = 1 / 960;
@@ -88,7 +89,8 @@ function tyre(d: RobotDesign, axle: Vec3): string {
   return pts.map(f).join(' ');
 }
 
-export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeof makeCourse>[0], title: string): string {
+/** `course`: what to stand on; null for a bare floor, as for learning to balance. */
+export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeof makeCourse>[0] | null, title: string): string {
   for (const k of Object.keys(named)) delete named[k];
   const parts = robotParts(d, state);
   const { mass } = d;
@@ -121,7 +123,7 @@ export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeo
             ${on('fork', q.axle)}
             <body name="wheel${leg}" pos="0 0 0">
               <joint name="drive${leg}" type="hinge" axis="${v3(q.axleDir)}"/>
-              <inertial pos="0 0 0" mass="${f((3 * m) / 4)}" fullinertia="${inertia(q.axleDir, (3 * m * r2) / 16, (3 * m * r2) / 8)}"/>
+              <inertial pos="0 0 0" mass="${f((3 * m) / 4)}" fullinertia="${inertia(q.axleDir, ((3 * m * r2) / 16) * (1 + 1e-6), (3 * m * r2) / 8)}"/>
               <geom name="tyre${leg}" type="mesh" mesh="tyre${leg}" ${robot}/>
             </body>
           </body>
@@ -129,8 +131,9 @@ export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeo
       </body>
     </body>`;
   });
-  const world = makeCourse(course).obstacles.filter((o) => o.shape.type !== 'wheel')
-    .map((o) => geom(o, [0, 0, 0], 'contype="1" conaffinity="2"')).join('\n    ');
+  const world = course === null ? '<geom name="floor" type="plane" size="6 6 0.1" contype="1" conaffinity="2"/>'
+    : makeCourse(course).obstacles.filter((o) => o.shape.type !== 'wheel')
+      .map((o) => geom(o, [0, 0, 0], 'contype="1" conaffinity="2"')).join('\n    ');
   return `<mujoco model="dervish: ${title}">
   <!-- Made by tools/mjcf.ts from the design in src/core; don't edit. -->
   <compiler angle="radian" inertiafromgeom="false" autolimits="true"/>
@@ -152,8 +155,10 @@ export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeo
       ${parts.filter((x) => x.leg < 0).map((x) => geom(x, p, robot)).join('\n      ')}${legs.join('')}
     </body>
   </worldbody>
+  <!-- The motor law (physics-sim.ts): the part that pushes against speed is here, so that MuJoCo works it out implicitly.
+       Applied once a step, it sets the light hub and arms shaking: the hub turns easily, and all three arms push on it. -->
   <actuator>
-${state.legs.map((_, leg) => (['yaw', 'elbow', 'slide', 'steer', 'drive'] as const).map((n) => `    <motor name="${n}${leg}" joint="${n}${leg}" ctrlrange="${f(-STRENGTH[n])} ${f(STRENGTH[n])}"/>`).join('\n')).join('\n')}
+${state.legs.map((_, leg) => (['yaw', 'elbow', 'slide', 'steer', 'drive'] as const).map((n) => `    <general name="${n}${leg}" joint="${n}${leg}" gainprm="1" biastype="affine" biasprm="0 0 ${f(-HOLD[n][0])}" forcerange="${f(-STRENGTH[n])} ${f(STRENGTH[n])}"/>`).join('\n')).join('\n')}
   </actuator>
 </mujoco>
 `;
@@ -174,6 +179,11 @@ for (const name of names) {
   starts[slug(name)] = state;
   writeFileSync(`training/models/${slug(name)}.xml`, mjcf(strides.design, state, course as never, name));
 }
+// Balancing on two wheels on a bare floor: where the first climb up the stairs has a wheel highest, moved to the middle of
+// the floor and kept still.
+const { state: at, lifted, pose } = balancePose(strides.design, makePlan(COURSES['Up the stairs'] as never, strides));
+const balance: RobotState = { body: { ...at.body, p: [0, 0, at.body.p[2]] }, legs: at.legs };
+writeFileSync('training/models/balance.xml', mjcf(strides.design, balance, null, 'balancing on two wheels'));
 writeFileSync('training/models/robot.json', JSON.stringify({
   note: 'Made by tools/mjcf.ts; don\'t edit.',
   legs: strides.design.legs,
@@ -182,7 +192,10 @@ writeFileSync('training/models/robot.json', JSON.stringify({
   hubRadius: strides.design.hubRadius,
   hold: HOLD, strength: STRENGTH, ahead: AHEAD, speeds: settings.motors, limits: strides.design.limits,
   mass: strides.design.mass,
+  // For working out arm speeds from where the wheels roll (learned.ts, training/dervish/balance.py).
+  kinematics: { hipRadius: strides.design.hipRadius, thigh: strides.design.thigh, forearm: strides.design.forearm, mounts: strides.design.legs === 3 ? [0, 1, 2].map((k) => mountAngle(strides.design, k)) : [] },
   totalMass: (() => { const m = strides.design.mass; return m.hub + strides.design.legs * (m.thigh + m.elbow + m.forearm + m.carriage + m.shin + m.wheel); })(),
   starts,
+  balance: { state: balance, lifted, pose },
 }, null, 1));
 console.log(`wrote ${names.length} models to training/models`);

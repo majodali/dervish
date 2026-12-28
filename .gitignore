@@ -10,3 +10,5 @@ public/tests/
 training/.venv/
 training/models/
 __pycache__/
+# Training logs and checkpoints: made by training/balance.py.
+training/runs/

@@ -8,6 +8,8 @@ Run one from the repo root with `npm run research -- <name> <arguments>`.
 | `record` | Records test drives for `tests.html`: `npm run record -- <set> <index>`, then `npm run record -- index`. Sets: `shoves`, `courses`, `layout-today`, `layout-hub`, `flex-draft`; `npm run record -- <set> count` gives their sizes. Run many at once with `xargs -P`; output goes to `public/tests` (not committed) | as described |
 | `shoves` | How many of the same 30 shoved drives arrive, and how hard do the motors work? | joint (`yaw`, `elbow`, `slide`, `steer`, `drive`, `all` or `base`), times as strong |
 | `sense-check` | One unshoved drive with the driver sensing through `SENSE`: what it senses against what is so, every quarter second. `QUIET=1` prints only the outcome; `LATE=body,tipping` makes only those senses one step late; `COURSE=` another course | none |
+| `balance` | Does the balancer learned in MuJoCo (`training/policies/balance.json`) stay up on two wheels in Rapier, shoved, sensing as a real robot would? `RUNS` (50), `SENSE` (`real`; `perfect` for none), `SHOVE` (largest, m/s; 0.15), `SEED`, `POLICY`, `SHOW=1` prints each second | none |
+| `stand`, `bridge` | For `training/`: the robot standing in Rapier, and the rule-based driver answering MuJoCo's senses over stdin | see `../training/README.md` |
 | `flex` | How far do the arms and shin give with the robot standing, and does the flexing simulation stay steady? | none; `FLEX` as for `shoves` |
 | `flex-table` | How stiff are the arms, bearings and shin at the carriage and tyre, by beam theory, over a climb? | none |
 | `leg-weight` | What do lighter legs and a faster shin do to the planned climb? | none |

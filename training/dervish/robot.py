@@ -33,6 +33,8 @@ class Robot:
 
     The motor law, for each joint: the target moves at the commanded speed but never runs more than `ahead` from where the
     joint is; effort = feed-forward + onSpeed * (speed wanted - speed) + onPosition * (target - position), within the motor's strength.
+    The "- onSpeed * speed" part is done by the model's actuators (mjcf.ts), which MuJoCo integrates implicitly: done here, once a
+    step, it is unstable.
     """
 
     def __init__(self, model: mujoco.MjModel, meta: dict):
@@ -74,10 +76,10 @@ class Robot:
         self.targets = np.clip(self.targets + wanted * dt, at - self.ahead, at + self.ahead)
         known = np.zeros_like(at) if effort is None else effort.copy()
         known[:, 3] = 0
-        out = known + self.on_speed * (wanted - self.speeds(data)) + self.on_position * (self.targets - at)
-        out = np.clip(out, -self.strength, self.strength)
+        # The model's actuators subtract onSpeed * speed themselves, and keep the total within strength.
+        out = known + self.on_speed * wanted + self.on_position * (self.targets - at)
         data.ctrl[self.act] = out
-        return out
+        return np.clip(out - self.on_speed * self.speeds(data), -self.strength, self.strength)
 
     def pressing(self, data) -> np.ndarray:
         """Force pressing each tyre onto what it stands on, N."""

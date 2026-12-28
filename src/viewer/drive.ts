@@ -13,6 +13,11 @@ import type { Plan } from '../core/plan';
 import { RobotSim } from '../core/robot-sim';
 import { strides } from '../core/stride-set';
 import { initCollision, validate, type Report } from '../core/validate';
+import { LearnedBalancer, balancePose, type Policy } from '../core/learned';
+import { makePlan } from '../core/plan';
+import { REALISTIC, Sensors } from '../core/sensing';
+import type { RobotState } from '../core/kinematics';
+import trained from '../../training/policies/balance.json';
 import { BAD_COLOUR, LEG_COLOURS, SceneView } from './scene';
 
 await initCollision();
@@ -28,7 +33,7 @@ const TYRE_GIVE = 0.0015;
 /** Control steps per second. */
 const RATE = 120;
 
-const options = { course: 'Up the stairs' as CourseName, follow: true, com: true, clearance: true, trails: true, error: 0, push: 0.15, pace: 1, weight: true, motors: true, seeThrough: true };
+const options = { course: 'Up the stairs' as CourseName, follow: true, com: true, clearance: true, trails: true, error: 0, push: 0.15, pace: 1, weight: true, motors: true, seeThrough: true, learned: false };
 /** Where the shin and steering motors are drawn. The simulated robot's weights don't change with it. */
 const layout: MotorLayout = { ...TODAYS_LAYOUT };
 /** What the robot sees. The real steps may differ a little. */
@@ -43,6 +48,17 @@ let time = 0;
 let worst = { gap: Infinity, lean: 0, efforts: { yaw: 0, elbow: 0, slide: 0, steer: 0, drive: 0 }, problems: new Set<string>() };
 let trails: Vec3[][] = [];
 let selected: number | null = null;
+/** The learned balancer (training/balance.py) and what it senses, when it is driving instead of the rules. */
+let learned: { driver: LearnedBalancer; eyes: Sensors; home: Vec3 } | null = null;
+let trainedPose: RobotState | null = null;
+let trainedLift = 0;
+/** The pose the balancer learned in, at the start of the path. */
+function balanceStart(): RobotState {
+  if (!trainedPose) ({ state: trainedPose, lifted: trainedLift } = balancePose(design, makePlan(COURSES['Up the stairs'] as Course, strides)));
+  const [x, y] = course.path[0];
+  const { body, legs } = trainedPose;
+  return { body: { ...body, p: [x, y, groundAt(course.stairs, x, y) + body.p[2]] }, legs };
+}
 
 const view = new SceneView(document.querySelector('#view')!);
 const statusPanel = document.querySelector('#status')!;
@@ -87,7 +103,12 @@ function restart() {
   sim = null;
   if (plan?.poses.length) {
     driver = new PlanDriver(design, settings, plan, options.weight);
-    sim = new (options.weight ? PhysicsSim : RobotSim)(design, reality(), plan.poses[0].state, settings.motors);
+    learned = null;
+    if (options.learned && options.weight) {
+      const start = balanceStart();
+      sim = new PhysicsSim(design, reality(), start, settings.motors);
+      learned = { driver: new LearnedBalancer(design, trained as unknown as Policy, start, trainedLift), eyes: new Sensors(REALISTIC, Math.floor(Math.random() * 1e6)), home: start.body.p };
+    } else sim = new (options.weight ? PhysicsSim : RobotSim)(design, reality(), plan.poses[0].state, settings.motors);
     view.lookAt(sim.state.body.p);
   } else {
     driver = null;
@@ -214,6 +235,7 @@ function buildPanel() {
   driving.add(settings, 'speed', 0.05, 1, 0.01).name('Top speed (m/s)').onFinishChange(replan);
   driving.add(options, 'pace', 0.1, 2, 0.1).name('Playback speed');
   driving.add(options, 'weight').name('Weight and momentum').onChange(restart);
+  driving.add(options, 'learned').name('Learned: balance on two wheels').onChange(restart);
   driving.add(options, 'push', 0.02, 0.6, 0.01).name('Push (m/s)');
   driving.add({ push }, 'push').name('Push the robot (P)');
   driving.add(options, 'error', -10, 10, 0.5).name('Steps really higher by (mm)').onFinishChange(restart);
@@ -369,9 +391,10 @@ function renderStatus() {
   if (fallen()) add(el('h1', 'It fell over', 'bad'));
   const strongest = (['yaw', 'elbow', 'slide', 'steer', 'drive'] as const).map((k) => `${k} ${worst.efforts[k].toFixed(k === 'slide' ? 0 : 1)} of ${STRENGTH[k]}`);
   const rows: [string, string][] = [
-    ['Doing', driver.doing],
+    ['Doing', learned ? 'Balancing on two wheels, as it learned to, sensing as a real robot would' : driver.doing],
     ['Speed', `${Math.hypot(vx, vy).toFixed(2)} m/s`],
-    ['Off its path', mm(Math.hypot(planned.p[0] - sim.state.body.p[0], planned.p[1] - sim.state.body.p[1]))],
+    learned ? ['From where it started', mm(Math.hypot(learned.home[0] - sim.state.body.p[0], learned.home[1] - sim.state.body.p[1]))]
+      : ['Off its path', mm(Math.hypot(planned.p[0] - sim.state.body.p[0], planned.p[1] - sim.state.body.p[1]))],
     ...(heavy ? [
       ['Leaning', `${(leaning() / DEG).toFixed(1)}°, at most ${(worst.lean / DEG).toFixed(1)}°`],
       ['Load on wheels', heavy.pressing.map((n, leg) => `${'ABC'[leg]} ${n.toFixed(0)}`).join(', ') + ' N'],
@@ -426,7 +449,7 @@ buildPanel();
 buildProgress();
 replan();
 // For scripted renderings.
-Object.assign(globalThis, { dervish: { view, options, layout, refresh, go, get sim() { return sim; }, get driver() { return driver; } } });
+Object.assign(globalThis, { dervish: { view, options, layout, refresh, go, restart, get sim() { return sim; }, get driver() { return driver; } } });
 
 let lastFrame = performance.now();
 let owed = 0;
@@ -437,7 +460,8 @@ function frame(now = performance.now()) {
     const before = sim.state.body.p;
     owed += elapsed * options.pace;
     for (; owed >= 1 / RATE; owed -= 1 / RATE) {
-      sim.step(driver.act(sim.senses(), 1 / RATE), 1 / RATE);
+      const commands = learned && sim instanceof PhysicsSim ? learned.driver.act(learned.eyes.read(sim.senses(), 1 / RATE, sim.pressing)) : driver.act(sim.senses(), 1 / RATE);
+      sim.step(commands, 1 / RATE);
       time += 1 / RATE;
       worst.lean = Math.max(worst.lean, leaning());
       if (sim instanceof PhysicsSim) for (const e of sim.efforts) for (const k of Object.keys(e) as (keyof typeof e)[]) worst.efforts[k] = Math.max(worst.efforts[k], Math.abs(e[k]));

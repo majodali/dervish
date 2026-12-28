@@ -21,7 +21,7 @@ Updated 27 December 2026. Start here.
 
 ## Working
 
-- Planning and driving with weight, up and down stairs and over obstacles. All 116 tests pass.
+- Planning and driving with weight, up and down stairs and over obstacles. All 118 tests pass.
 - Shoved drives on the usual stairs: 372 of 390 arrive (187 of 195 up, 185 of 195 down), with the stride `now3`, in use since 19 December.
 - Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
 
@@ -218,10 +218,10 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. **Train a driver** (`training.md`; MuJoCo set up in `training/`, steps 1 to 3 done), next balancing on two wheels on the floor, on the flexible simulation, sensing through `Sensors`, with stiffness and
-   every sensing figure varied from drive to drive. Compare it with the rules on the same shoves, rigid and flexible, with
-   perfect and realistic senses. MuJoCo on the GPU runs about
-   100 times as fast as Rapier on every core.
+1. **Train a driver** (`training.md`, `../training/README.md`). Steps 1 to 4 are done: a driver trained in MuJoCo on the
+   GPU balances on two wheels on the floor with realistic sensing and shoves, 99.9% of the time in MuJoCo and 50 of 50 in
+   Rapier, and plays on the drive page. Next: flexible arms and shin in MuJoCo (sprung joints), then the pirouette on the
+   floor, one low step, and full stairs. Compare with the rules on the same shoves, with perfect and realistic senses.
 2. **Make the structure stiffer, aimed at twisting:** closed, wide arm sections and preloaded bearings that resist tilt, set
    far apart. Then share the stiffness out over arms, bearings, guide, shin and the shin's drive.
 3. **Try telescoping shins in the simulation** before building, so the shin type is settled before the rig.

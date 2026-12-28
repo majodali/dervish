@@ -21,8 +21,6 @@ qadr = torch.tensor(robot.qadr.reshape(-1), device="cuda")
 vadr = torch.tensor(robot.vadr.reshape(-1), device="cuda")
 act = torch.tensor(robot.act.reshape(-1), device="cuda")
 kp = torch.tensor(np.tile(robot.on_position, meta["legs"]), device="cuda", dtype=torch.float32)
-kd = torch.tensor(np.tile(robot.on_speed, meta["legs"]), device="cuda", dtype=torch.float32)
-most = torch.tensor(np.tile(robot.strength, meta["legs"]), device="cuda", dtype=torch.float32)
 
 for n in [int(x) for x in sys.argv[1:]] or [256, 1024, 4096, 8192]:
     m = mjw.put_model(model)
@@ -31,7 +29,7 @@ for n in [int(x) for x in sys.argv[1:]] or [256, 1024, 4096, 8192]:
     target = qpos[:, qadr].clone()
 
     def step():
-        ctrl[:, act] = torch.clamp(kp * (target - qpos[:, qadr]) - kd * qvel[:, vadr], -most, most)
+        ctrl[:, act] = kp * (target - qpos[:, qadr])
         mjw.step(m, d)
 
     for _ in range(3):
@@ -44,7 +42,7 @@ for n in [int(x) for x in sys.argv[1:]] or [256, 1024, 4096, 8192]:
     wp.synchronize()
     t = time.perf_counter()
     for _ in range(steps):
-        ctrl[:, act] = torch.clamp(kp * (target - qpos[:, qadr]) - kd * qvel[:, vadr], -most, most)
+        ctrl[:, act] = kp * (target - qpos[:, qadr])
         wp.capture_launch(graph)
     wp.synchronize()
     took = time.perf_counter() - t

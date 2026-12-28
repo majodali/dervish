@@ -1,6 +1,6 @@
 # Training a driver
 
-A plan; no training has been done.
+A plan, begun: the first four steps are done, and a driver has learned to balance on two wheels (`../training/README.md`).
 
 ## Why
 
@@ -22,7 +22,9 @@ driver, through the same interface:
   simulation knows: late, noisy, and a few millimetres lost, with every figure varied from run to run. The rule-based driver
   fails with such senses (`status.md`), so the trained one must learn with them, and sees the last few readings and commands, to
   allow for delay.
-- **Does** (`Commands`): a speed for each of the 15 motors, 120 times a second.
+- **Does** (`Commands`): a speed for each of the 15 motors, 120 times a second. Not asked directly for the arms of a
+  standing leg: they must move just so for the wheel to roll where it is sent, and a policy left to find that has arms and
+  wheels fight. It asks how the hub and the wheels should move, and the arms follow (`follow()` in `learned.ts`).
 
 To begin with it adds small corrections to what the rules ask for. It then starts from something that often works. If
 the rules hold it back, train it without them.
@@ -56,11 +58,15 @@ compare. Aim for 99% arriving without shoves and 95% with shoves up to 0.15 m/s,
 
 ## First steps
 
-Steps 1 to 3 are done (28 December 2026); results in `training/README.md`.
+All four are done (28 December 2026); results in `training/README.md`.
 
-1. Generate the MuJoCo model from `design.ts`, and check that it weighs, balances and stands like the Rapier one. Done: they agree to 0.5 mm.
-2. Drive it with the existing rules, to see whether they fail in the same places. Done: they arrive unshoved, but only 71 of the
-   120 shoved drives arrive (115 in Rapier), and 31 to 56 with other contact settings.
-3. Measure how many robots fit on the GPU, and how fast. Done: about 5,000 simulated seconds per second with 8,000 robots.
-4. Train balancing on two wheels on the floor. It is the smallest test of the whole chain, down to playing the result in
-   the browser.
+1. Generate the MuJoCo model from `design.ts`, and check that it weighs, balances and stands like the Rapier one. Done: they agree to 0.15 mm.
+2. Drive it with the existing rules, to see whether they fail in the same places. Done: they arrive unshoved, in 29.6 s
+   against 29.4 s, and 104 of the 120 shoved drives arrive (115 in Rapier); 21 to 109 with other contact settings.
+3. Measure how many robots fit on the GPU, and how fast. Done: about 6,600 simulated seconds per second with 8,000 standing robots;
+   moving ones, sensing and learning included, about 2,000 with 4,000.
+4. Train balancing on two wheels on the floor, the smallest test of the whole chain, down to playing the result in the
+   browser. Done: with realistic sensing and shoves it stays up 99.9% of the time in MuJoCo and 50 of 50 in Rapier, which
+   it never trained in, and plays on the drive page.
+
+Next: the same pose on flexible arms and shin (sprung joints in MuJoCo), then the pirouette on the floor.
