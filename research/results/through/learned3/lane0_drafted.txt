@@ -1,0 +1,2 @@
+Pirouette on the floor: 3.0 to 14.0 s of its plan
+learned: got through 30 of 30; furthest from the plan's hub: median 66 mm, worst 125 mm; time 11.00 s; arms at 95% of strength 3.8% of the time, rms 0.28

@@ -1,9 +1,13 @@
 /**
- * Runs the learned pirouette (training/policies/pirouette.json) in Rapier, which it never trained in, on "Pirouette on the
+ * Runs the learned follower (training/policies/yard.json) in Rapier, which it never trained in, on "Pirouette on the
  * floor": from shortly before the first wheel lifts to shortly after the last lands, shoved now and then as in training. Then
  * the rule-based driver, from the same moment of the plan with the same shoves, for comparison.
  *
  *   npm run research -- pirouette
+ *
+ * With COURSE=<name>, a course from courses.ts stepped through, which the yard's policy never trained on.
+ * With LANE=<number>, the same for that lane of the training yard (src/core/yard.ts, stepping through as src/core/through.json
+ * says).
  *
  * Environment: RUNS (default 30), SENSE (`real` by default; `perfect` for none) for the learned driver, RULES_SENSE (`perfect`
  * by default) for the rules, SHOVE (largest, m/s; 0.15), SEED, POLICY, FLEX=draft (and STIFF, PLAY) for arms and shin that
@@ -22,16 +26,33 @@ import { ERRORLESS, Sensors, parseSensing } from '../src/core/sensing';
 import { strides } from '../src/core/stride-set';
 import { initCollision } from '../src/core/validate';
 import { wrap } from '../src/core/math';
+import { LANES, settleYard, yardPlan } from '../src/core/yard';
+import type { Course } from '../src/core/course';
 
 await initCollision();
 const who = (process.env.WHO ?? (process.env.RULES === '0' ? 'learned' : 'both')) as 'learned' | 'rules' | 'both';
-const policy = who === 'rules' ? (null as unknown as Policy) : (JSON.parse(readFileSync(process.env.POLICY ?? 'training/policies/pirouette.json', 'utf8')) as Policy);
+const lane = process.env.LANE === undefined ? null : Number(process.env.LANE);
+/** COURSE=<name>: a course from courses.ts the learned driver never trained on, stepping through. */
+const named = process.env.COURSE as keyof typeof COURSES | undefined;
+const policy = who === 'rules' ? (null as unknown as Policy) : (JSON.parse(readFileSync(process.env.POLICY ?? 'training/policies/yard.json', 'utf8')) as Policy);
 const d = strides.design;
-const course = COURSES['Pirouette on the floor'];
+if (lane !== null) settleYard(strides, JSON.parse(readFileSync('src/core/through.json', 'utf8')));
+const course = named ? COURSES[named] : lane === null ? COURSES['Pirouette on the floor'] : LANES[lane].course;
 const settings = defaultSettings();
-const plan = makePlan(course as never, strides);
-const ref = reference(plan, PIROUETTE[0], PIROUETTE[1]);
-const [s0, s1] = PIROUETTE.map((t) => sAt(plan, t));
+const through = JSON.parse(readFileSync('src/core/through.json', 'utf8'));
+const { plan, reference: ref } = named ? steppingThrough(course as never) : lane === null
+  ? (() => { const p = makePlan(course as never, strides); return { plan: p, reference: reference(p, PIROUETTE[0], PIROUETTE[1]) }; })()
+  : yardPlan(lane, strides, through);
+/** A course stepped through, from a second before the first step to a second after the last, as in the yard. */
+function steppingThrough(c: Course) {
+  const p = makePlan(c, { ...strides, through });
+  if (p.problems.length) throw new Error(p.problems[0]);
+  const at = (s: number) => planAt(p, s).time;
+  const from = Math.max(0, at(p.stepping[0][0]) - 1), to = Math.min(p.poses[p.poses.length - 1].time, at(p.stepping[p.stepping.length - 1][1]) + 1);
+  return { plan: p, reference: reference(p, from, to) };
+}
+const window = [ref.from, ref.from + (ref.frames.length - 1) / ref.rate];
+const [s0, s1] = window.map((t) => sAt(plan, t));
 const start = planAt(plan, s0).state;
 const runs = Number(process.env.RUNS ?? 30);
 const sense = (v: string | undefined, fallback: string) => ((v ?? fallback) === 'perfect' ? ERRORLESS : parseSensing(v ?? fallback)!);
@@ -74,7 +95,7 @@ function drive(run: number, who: 'learned' | 'rules'): Outcome {
   const pushes = shoves(run);
   let far = 0, strain = 0, steps = 0, rms = 0, why = '';
   let t = 0;
-  const limit = (PIROUETTE[1] - PIROUETTE[0]) + (rules ? 6 : 0);
+  const limit = (window[1] - window[0]) + (rules ? 6 : 0);
   while (t < limit) {
     if (pushes.length && t >= pushes[0].at) sim.push(pushes.shift()!.push);
     const seen = eyes.read(sim.senses(), dt, sim.pressing);
@@ -100,6 +121,8 @@ function drive(run: number, who: 'learned' | 'rules'): Outcome {
   return { ok: !why, why, far, time: t, strain, steps, rms };
 }
 
+if (named) console.log(`${named}, never trained on: ${window[0].toFixed(1)} to ${window[1].toFixed(1)} s of its plan`);
+if (lane !== null) console.log(`${LANES[lane].name}: ${window[0].toFixed(1)} to ${window[1].toFixed(1)} s of its plan`);
 for (const driver of who === 'both' ? ['learned', 'rules'] as const : [who]) {
   const results: Outcome[] = [];
   for (let run = 0; run < runs; run++) {

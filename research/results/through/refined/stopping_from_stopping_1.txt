@@ -1,0 +1,8 @@
+100 evaluations: 66.71
+200 evaluations: 74.75
+300 evaluations: 66.17
+400 evaluations: 50.31
+500 evaluations: 52.39
+600 evaluations: 58.43
+stopping: cost 50.03 | 11/1449 bad, 36.7 s; 22/1449 bad, 49.0 s; 6/1419 bad, 37.3 s; 0/876 bad, 23.1 s; 0/881 bad, 19.0 s; 0/870 bad, 19.5 s; 7/1375 bad, 38.6 s
+{"radius":0.3568,"yaw":0.6383,"turn":0,"swing":0.02,"lag":0.3643,"before":0.01,"after":0.0129,"gather":0.1384,"spread":1.4816,"share":0.7439,"tuck":0,"clear":0.015}

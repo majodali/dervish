@@ -133,6 +133,7 @@ export class LearnedFollower implements Driver {
       ...AHEAD.flatMap((a) => this.at(this.frame + a).planted.map(Number)),
       ...heading(yaw, [(next.p[0] - now.p[0]) * rate, (next.p[1] - now.p[1]) * rate]), (next.yaw - now.yaw) * rate,
       ...heading(yaw, [now.p[0] - s.body.p[0], now.p[1] - s.body.p[1]]),
+      wrap(now.yaw - yaw),
     ];
     const out = [...body, ...this.history.flat(), ...off, ...s.touching.map(Number), ...this.actions, ...plan];
     this.history = [body, this.history[0]];

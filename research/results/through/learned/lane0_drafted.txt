@@ -1,0 +1,4 @@
+Pirouette on the floor: 3.0 to 14.0 s of its plan
+learned run 4: lost its place at 2.43 s, furthest from the plan 253 mm
+learned: got through 29 of 30; furthest from the plan's hub: median 69 mm, worst 253 mm; time 11.00 s; arms at 95% of strength 2.6% of the time, rms 0.28
+rules: got through 30 of 30; furthest from the plan's hub: median 41 mm, worst 265 mm; time 12.27 s; arms at 95% of strength 1.9% of the time, rms 0.17

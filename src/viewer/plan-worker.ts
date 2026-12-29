@@ -3,10 +3,13 @@ import type { Course } from '../core/course';
 import type { DriveSettings } from '../core/motors';
 import { makePlan } from '../core/plan';
 import { strides } from '../core/stride-set';
+import type { ThroughParams } from '../core/strides';
 import { initCollision } from '../core/validate';
+import through from '../core/through.json';
 
 const ready = initCollision();
-self.onmessage = async ({ data }: MessageEvent<{ id: number; course: Course; settings: DriveSettings }>) => {
+self.onmessage = async ({ data }: MessageEvent<{ id: number; course: Course; settings: DriveSettings; through?: boolean }>) => {
   await ready;
-  self.postMessage({ id: data.id, plan: makePlan(data.course, strides, data.settings) });
+  const set = data.through ? { ...strides, through: through as ThroughParams } : strides;
+  self.postMessage({ id: data.id, plan: makePlan(data.course, set, data.settings) });
 };

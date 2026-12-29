@@ -1,0 +1,2 @@
+Over a 40 mm sill: 1.2 to 10.4 s of its plan
+learned: got through 30 of 30; furthest from the plan's hub: median 41 mm, worst 75 mm; time 9.18 s; arms at 95% of strength 2.2% of the time, rms 0.31

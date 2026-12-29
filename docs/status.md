@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 27 December 2026. Start here.
+Updated 29 December 2026. Start here.
 
 ## Decided
 
@@ -21,7 +21,7 @@ Updated 27 December 2026. Start here.
 
 ## Working
 
-- Planning and driving with weight, up and down stairs and over obstacles. All 122 tests pass.
+- Planning and driving with weight, up and down stairs and over obstacles. All 128 tests pass.
 - Shoved drives on the usual stairs: 372 of 390 arrive (187 of 195 up, 185 of 195 down), with the stride `now3`, in use since 19 December.
 - Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
 
@@ -218,12 +218,14 @@ Scores from before the balancer was fixed, when the order of drives changed the 
 
 ## Next
 
-1. **Train a driver** (`training.md`, `../training/README.md`). Steps 1 to 6 are done: a driver trained in MuJoCo on the
+1. **Train a driver** (`training.md`, `../training/README.md`, `progress.md`). Steps 1 to 7 are done: a driver trained in MuJoCo on the
    GPU balances on two wheels, and pirouettes on the floor following the plan, with realistic sensing, shoves and arms and
    shin that bend: 100% in MuJoCo and 30 of 30 in Rapier, against 23 of 30 for the rules. It tolerates far less stiffness
-   than the rules; 1° of play is the first limit found. Next: manoeuvres other than the pirouette in the planner (stepping
-   through a single obstacle or the first and last stair; treads deeper than the arms reach), then one low step and the
-   full stairs. Compare with the rules on the same shoves, with perfect and realistic senses.
+   than the rules; 1° of play is the first limit found. The planner now steps through single obstacles (one leg lifted at a
+   time, the formation turning so the wheels arrive one by one), faster than the pirouette. The driver follows it on the eight
+   courses it trained on (96.8% in MuJoCo), but not yet on obstacles it never saw. Next (step 8): the full stairs, stepping
+   through the first and last stair, the planner choosing the manoeuvre, a reward for time, and a driver trained from scratch
+   on varied courses. Treads deeper than the arms reach come after.
 2. **Make the structure stiffer, aimed at twisting:** closed, wide arm sections and preloaded bearings that resist tilt, set
    far apart. Then share the stiffness out over arms, bearings, guide, shin and the shin's drive.
 3. **Try telescoping shins in the simulation** before building, so the shin type is settled before the rig.

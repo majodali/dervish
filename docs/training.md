@@ -58,7 +58,7 @@ compare. Aim for 99% arriving without shoves and 95% with shoves up to 0.15 m/s,
 
 ## First steps
 
-Six are done (28 December 2026); results in `training/README.md`.
+Seven are done (29 December 2026); results in `training/README.md`.
 
 1. Generate the MuJoCo model from `design.ts`, and check that it weighs, balances and stands like the Rapier one. Done: they agree to 0.15 mm.
 2. Drive it with the existing rules, to see whether they fail in the same places. Done: they arrive unshoved, in 29.6 s
@@ -76,9 +76,12 @@ Six are done (28 December 2026); results in `training/README.md`.
 6. The pirouette on the floor, following the plan at its timing. Done: with realistic sensing and shoves, on the drafted
    parts, 100% in MuJoCo and 30 of 30 in Rapier, in 11.0 s, against 23 of 30 in 14.1 s for the rules.
 
-The trained driver follows whatever plan it is given; the pirouette is the planner's choice, not the driver's. It sees
-the plan's joints, wheel contacts and hub path, nothing particular to pirouetting, so training it on other manoeuvres should
-need no change to it. Those manoeuvres don't exist yet:
-- **Stepping through:** lifting each leg as it reaches a single obstacle, or the first and last stair, while the other two
-  balance.
+7. Stepping through single obstacles in the planner, with alternatives tuned and compared, and the trained driver following it.
+   Done: the turning version arrives in all 270 rule-based drives, faster than the pirouette. Trained on eight courses, the
+   driver gets 96.8% in MuJoCo and 27 to 30 of 30 per course in Rapier, but it doesn't yet handle obstacles it never saw.
+
+The trained driver follows whatever plan it is given; the manoeuvre is the planner's choice, not the driver's. It sees the
+plan's joints, wheel contacts, hub path and heading, nothing particular to any manoeuvre. Still to come:
+- **Generalising** to obstacles it never trained on: training from scratch on varied courses.
+- **Stepping through the first and last stair**, with the planner choosing the manoeuvre (step 8).
 - **Treads deeper than the arms reach.**

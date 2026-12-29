@@ -21,7 +21,7 @@ export interface Frame {
   /** What the plan says each motor must give: yaw, elbow (N m), slide (N, positive pushes down), drive (N m at the wheel). */
   effort: number[][];
   planted: boolean[];
-  /** Each wheel's height above where it stands or will stand, m. */
+  /** Each wheel's height above the higher of where it last stood and where it will stand next, m; 0 when down. */
   lift: number[];
 }
 
@@ -50,9 +50,11 @@ export function reference(plan: Plan, from: number, to: number, rate = 120): Ref
   const dt = 1 / rate;
   const at = (t: number) => planAt(plan, sAt(plan, t));
   const frames: Frame[] = [];
+  const feet: { planted: boolean; z: number }[][] = [];
   for (let i = 0; from + i * dt <= to + 1e-9; i++) {
     const t = from + i * dt;
     const [now, next] = [at(t), at(t + dt)];
+    feet.push(now.feet.map((f) => ({ planted: f.planted, z: f.point[2] })));
     const joints = now.state.legs.map((l) => [l.yaw, l.elbow, l.slide, l.steer]);
     const after = next.state.legs.map((l) => [l.yaw, l.elbow, l.slide, l.steer]);
     frames.push({
@@ -66,7 +68,21 @@ export function reference(plan: Plan, from: number, to: number, rate = 120): Ref
       }),
       effort: now.loads.map((l) => [l.yaw, l.elbow, l.slide, l.drive]),
       planted: now.feet.map((f) => f.planted),
-      lift: now.feet.map((f) => Math.max(0, f.point[2] - Math.min(...now.feet.filter((g) => g.planted).map((g) => g.point[2]), f.point[2]))),
+      lift: now.feet.map((f) => (f.planted ? 0 : f.point[2])),
+    });
+  }
+  // Heights of a lifted wheel above where it left and where it lands. Beyond the ends, the nearest frame says.
+  for (let leg = 0; leg < 3; leg++) {
+    const landing: number[] = [];
+    let next = feet[feet.length - 1][leg].z;
+    for (let i = feet.length - 1; i >= 0; i--) {
+      if (feet[i][leg].planted) next = feet[i][leg].z;
+      landing[i] = next;
+    }
+    let left = feet[0][leg].z;
+    frames.forEach((f, i) => {
+      if (feet[i][leg].planted) left = feet[i][leg].z;
+      else f.lift[leg] = Math.max(0, feet[i][leg].z - Math.max(left, landing[i]));
     });
   }
   return { rate, from, frames };

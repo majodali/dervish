@@ -1,0 +1,3 @@
+Up and off 100 mm: 1.2 to 17.1 s of its plan
+learned run 21: lost its place at 5.03 s, furthest from the plan 254 mm
+learned: got through 29 of 30; furthest from the plan's hub: median 43 mm, worst 254 mm; time 15.86 s; arms at 95% of strength 1.8% of the time, rms 0.26

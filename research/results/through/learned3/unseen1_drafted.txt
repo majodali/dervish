@@ -1,0 +1,5 @@
+Over a door sill, never trained on: 1.3 to 9.6 s of its plan
+learned: got through 30 of 30; furthest from the plan's hub: median 68 mm, worst 180 mm; time 8.33 s; arms at 95% of strength 5.4% of the time, rms 0.33
+rules run 6: too slow, furthest from the plan 477 mm
+rules run 30: fell at 7.09 s, furthest from the plan 225 mm
+rules: got through 28 of 30; furthest from the plan's hub: median 172 mm, worst 477 mm; time 10.64 s; arms at 95% of strength 3.4% of the time, rms 0.26

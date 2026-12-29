@@ -118,3 +118,125 @@ pirouetting. But the planner only knows the pirouette. Other manoeuvres need add
 - treads deeper than the arms reach.
 
 **To see it:** on the drive page, tick "Learned: pirouette (its own course)", and "Arms and shin bend" if wanted.
+
+## 2026-12-29: Step 7, stepping through
+
+The planner can now step through a single obstacle instead of pirouetting. Each leg lifts as it reaches the obstacle,
+while the other two balance. The wheels reach it one at a time, because the formation turns as it approaches. Three
+versions were tuned and compared with the rules in Rapier, and the turning one won. The trained driver follows it on
+the courses it trained on. It does not yet handle obstacles it never saw.
+
+**How it steps through** (`stepThrough` in `src/core/plan.ts`, settings in `src/core/through.json`):
+- **The obstacle.** Each edge or ridge of the obstacle is a zone.
+- **The formation.** The robot rolls up in a triangle of set radius and heading. It turns at a set rate per metre as it goes, so
+  the turn decides when each wheel arrives.
+- **The lifted wheel.** As a wheel nears a zone, it lifts, swings over with a margin either side and comes down.
+- **The other two wheels:**
+  - They drop back or catch up.
+  - They turn towards the lifted leg, so that the line between them passes under the hub. The leg moving clockwise takes
+    more of that turn, because the elbows fold one way.
+  - They stay a wheel radius from any edge.
+- **Checks.** The planner now flags any moment with fewer than two wheels down.
+- **Platforms.** A platform crossed from side to side is one crossing with three levels.
+- **Where it is used.** Only for single obstacles. Stairs still pirouette. Stepping on and off the first and last stair is
+  part of step 8.
+
+**Three versions,** each tuned (`npm run tune-through`, CMA-ES) from two seeds and then refined. The tuner charges for bad
+poses, missing support and time:
+- **Rolling** keeps going while a wheel is in the air.
+- **Stopping** all but stops for each wheel.
+- **Turning** rolls and turns, so the turn sets when each wheel arrives.
+
+Rule-based driver in Rapier, 30 drives on each of nine courses (sill, angled bar, low platform, steps of 50 to 197 mm,
+150 mm at 20°, 100 mm bar), perfect senses, small nudges (`research/through.ts`, `DRIVE=30`):
+
+| Version | Arrived, of 270 | Times |
+|---|---|---|
+| Pirouette (as before) | 270 | 15.4 to 26.4 s |
+| **Turning (chosen)** | **270** | **11.1 to 23.8 s** |
+| Turning, other seed | 267 | 13.3 to 27.3 s |
+| Rolling, two seeds | 230 and 244 | |
+| Stopping | 130 | 17 to 37 s |
+
+**The trained driver.** A "yard" in MuJoCo holds several lanes, each with one obstacle, side by side in one model
+(`src/core/yard.ts`). The eight hand-made lanes are:
+- the floor pirouette;
+- up onto and off platforms of 50, 100, 150 and 197 mm, and of 150 mm turned 20°;
+- a 100 mm bar;
+- a 40 mm sill.
+
+Training started from step 6's driver and took about 3½ hours:
+- 3,000 iterations;
+- 6,000 more once the turning version was chosen;
+- 3,000 more, with the angled platform drawn four times as often. That lane had been at 37%. In both simulators, the robot fell
+  at the same moment: 7.5 s in, as the hub swung back under a lifted leg. The extra practice brought it to 96%.
+
+MuJoCo, 2,048 robots, drafted bending parts, shoves up to 0.15 m/s:
+
+| Lane | Realistic sensing | Perfect | No shoves |
+|---|---|---|---|
+| All | 96.8% | 98.3% | 99.6% |
+| Pirouette on the floor | 98.5% | 98.1% | 100% |
+| Up and off 50 / 100 mm | 99.2% / 99.2% | 99.2% / 99.2% | 100% |
+| Up and off 150 / 197 mm | 96.4% / 94.6% | 97.2% / 96.9% | 100% |
+| Up and off 150 mm at 20° | 95.7% | 99.2% | 96.9% |
+| Over a 100 mm bar | 93.1% | 96.7% | 99.6% |
+| Over a 40 mm sill | 98.0% | 100% | 100% |
+
+Rapier, 30 runs each with the same shoves. Each cell gives the runs that got through, the median distance from the plan and
+the time. The rules use the settings tuned for bending parts.
+
+| Lane | Learned, realistic sensing | Rules, realistic | Rules, perfect |
+|---|---|---|---|
+| Pirouette on the floor | 30, 66 mm, 11.00 s | 23, 85 mm, 14.14 s | 30, 41 mm, 12.27 s |
+| Up and off 50 mm | 30, 39 mm, 15.19 s | 22, 196 mm, 18.68 s | 29, 57 mm, 17.38 s |
+| Up and off 100 mm | 29, 43 mm, 15.86 s | 18, 201 mm, 19.31 s | 30, 61 mm, 18.29 s |
+| Up and off 150 mm | 28, 51 mm, 16.84 s | 16, 149 mm, 20.07 s | 28, 64 mm, 19.74 s |
+| Up and off 197 mm | 29, 45 mm, 20.58 s | 3, 258 mm, 25.55 s | 29, 72 mm, 23.18 s |
+| Up and off 150 mm at 20° | 30, 39 mm, 18.26 s | 19, 91 mm, 21.37 s | 29, 44 mm, 20.53 s |
+| Over a 100 mm bar | 27, 45 mm, 10.30 s | 30, 45 mm, 12.19 s | 30, 32 mm, 11.09 s |
+| Over a 40 mm sill | 30, 41 mm, 9.18 s | 30, 200 mm, 12.00 s | 30, 33 mm, 10.23 s |
+
+The learned driver is faster everywhere, because it keeps to the plan's timing. With realistic sensing, it beats the rules
+on every lane but the bar (27 against 30) and the sill (a tie). The rules match it only with perfect senses.
+
+**Stiffness and play** (MuJoCo):
+- 0.25 to 2 times the drafted stiffness: 96.1 to 96.9%.
+- Rigid: 97.2%.
+- Play of 0.25° / 0.5° / 1°: 96.3% / 93.4% / 68.8%. Play is again the limit, and stepping through is harder on it than the
+  floor pirouette was (94.8% at 1°).
+
+**What it can't do yet: obstacles it never trained on.** In Rapier, on three courses from `courses.ts` that it never saw:
+
+| Course | Learned | Rules, realistic |
+|---|---|---|
+| Over a low platform (150 mm, turned 11°, the path slightly off square) | 0 of 30 | 21 |
+| Over a door sill | 30 | 28 |
+| Over something at an angle (100 mm bar, turned 26°) | 3 | 28 |
+
+It has learned its eight courses by heart. I tried to fix that within this step:
+1. I added 24 lanes with random obstacles: platforms 40 to 200 mm and bars 20 to 120 mm, turned up to 31° and approached up to
+   10° off square. On these, the eight-lane driver gets 0 to 98%, 42.5% overall.
+2. Training on all 32 lanes broke the lanes it knew within a few hundred iterations. The floor pirouette went from 100% to 0%.
+   The robots turned off heading and lost their place.
+3. It was never told how far it was turned from the plan's heading, only how far it was from the plan's position. I added
+   that as a sensed figure, with gyro drift of about 0.02 rad. I widened the checkpoint with zero weights so the driver
+   started out acting as before (`training/widen.py`). That cured the turning off heading. But the known lanes still
+   slipped (the floor pirouette to 56 to 77%), and the random ones stayed at 0 to 66% after 1,000 iterations.
+
+So generalising needs a bigger change than this step allows. It probably needs these:
+- training from scratch on varied courses from the start;
+- a larger network;
+- perhaps letting the driver see the ground near each wheel.
+
+This fits step 8, whose yard needs stairs anyway. Until then, the driver in use is the eight-lane one. It now takes the
+heading input, weighted zero, so it acts exactly as before. The drive page offers it only on the courses it knows.
+
+**Other changes:**
+- The reference's `lift` is now 0 for a planted wheel. Otherwise it is the height above the higher of where the wheel last stood and
+  where it lands next.
+- The training yard's lanes are in the drive page's course list.
+
+**To see it:** on the drive page, tick "Step through single obstacles" and choose a "Training yard" course. Then tick
+"Learned: follow the plan" (and "Arms and shin bend" if wanted). The rule-based driver steps through any single obstacle when
+the first box is ticked.

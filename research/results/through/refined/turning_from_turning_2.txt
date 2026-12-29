@@ -1,0 +1,8 @@
+100 evaluations: 30.85
+200 evaluations: 49.32
+300 evaluations: 35.96
+400 evaluations: 88.18
+500 evaluations: 42.02
+600 evaluations: 39.67
+turning: cost 24.00 | 0/1077 bad, 20.1 s; 0/1077 bad, 26.8 s; 0/1038 bad, 19.2 s; 0/689 bad, 11.8 s; 0/693 bad, 11.3 s; 0/677 bad, 11.9 s; 0/998 bad, 18.9 s
+{"radius":0.3703,"yaw":0.578,"turn":1.6054,"swing":0.1676,"lag":0.1469,"before":0.0334,"after":0.0334,"gather":0.3165,"spread":1.5,"share":0.7652,"tuck":0,"clear":0.0347}

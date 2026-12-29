@@ -1,0 +1,4 @@
+Up and off 150 mm: 1.2 to 18.1 s of its plan
+learned run 5: fell at 6.73 s, furthest from the plan 184 mm
+learned run 21: lost its place at 4.96 s, furthest from the plan 141 mm
+learned: got through 28 of 30; furthest from the plan's hub: median 51 mm, worst 184 mm; time 16.84 s; arms at 95% of strength 1.8% of the time, rms 0.26

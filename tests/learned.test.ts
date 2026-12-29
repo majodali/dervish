@@ -71,7 +71,7 @@ describe('learned driver', () => {
     });
 
     it('asks for just the plan when the policy adds nothing', () => {
-      const zero: Policy = { ...policy, mean: new Array(68).fill(0), std: new Array(68).fill(1), layers: [{ w: new Array(18).fill(0).map(() => new Array(68).fill(0)), b: new Array(18).fill(0) }] };
+      const zero: Policy = { ...policy, mean: new Array(69).fill(0), std: new Array(69).fill(1), layers: [{ w: new Array(18).fill(0).map(() => new Array(69).fill(0)), b: new Array(18).fill(0) }] };
       const f = new LearnedFollower(d, zero, ref);
       const start = ref.frames[0];
       const legs = start.joints.map(([yaw, elbow, slide, steer]) => ({ yaw, hip: 0, knee: 0, elbow, slide, steer }));

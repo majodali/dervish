@@ -2,7 +2,8 @@
 import GUI, { type Controller } from 'lil-gui';
 import { centreOfMass } from '../core/balance';
 import { groundAt, makeCourse, topEdge, type Box, type Course } from '../core/course';
-import { COURSES, type CourseName } from '../core/courses';
+import { COURSES } from '../core/courses';
+import { LANES } from '../core/yard';
 import { PlanDriver } from '../core/driver';
 import { STRENGTH, defaultSettings } from '../core/motors';
 import { footPose } from '../core/kinematics';
@@ -20,7 +21,7 @@ import { REALISTIC, Sensors } from '../core/sensing';
 import { DRAFT_FLEX } from '../core/flex';
 import type { RobotState } from '../core/kinematics';
 import trained from '../../training/policies/balance.json';
-import pirouetting from '../../training/policies/pirouette.json';
+import following from '../../training/policies/yard.json';
 import { BAD_COLOUR, LEG_COLOURS, SceneView } from './scene';
 
 await initCollision();
@@ -36,11 +37,14 @@ const TYRE_GIVE = 0.0015;
 /** Control steps per second. */
 const RATE = 120;
 
-const options = { course: 'Up the stairs' as CourseName, follow: true, com: true, clearance: true, trails: true, error: 0, push: 0.15, pace: 1, weight: true, motors: true, seeThrough: true, learned: false, pirouette: false, flex: false };
+/** The courses, and the training yard's hand-made lanes (src/core/yard.ts), which the learned driver knows. */
+const YARD = LANES.slice(1, 8).map((l) => ({ name: `Training yard: ${l.name[0].toLowerCase()}${l.name.slice(1)}`, course: l.course }));
+const PLACES: Record<string, Course> = { ...(COURSES as Record<string, Course>), ...Object.fromEntries(YARD.map((y) => [y.name, y.course])) };
+const options = { course: 'Up the stairs', follow: true, com: true, clearance: true, trails: true, error: 0, push: 0.15, pace: 1, weight: true, motors: true, seeThrough: true, learned: false, pirouette: false, flex: false, through: false };
 /** Where the shin and steering motors are drawn. The simulated robot's weights don't change with it. */
 const layout: MotorLayout = { ...TODAYS_LAYOUT };
 /** What the robot sees. The real steps may differ a little. */
-const course: Course = structuredClone(COURSES[options.course]) as Course;
+const course: Course = structuredClone(PLACES[options.course]);
 let plan: Plan | null = null;
 let driver: PlanDriver | null = null;
 let sim: RobotSim | PhysicsSim | null = null;
@@ -86,7 +90,7 @@ function replan() {
     return;
   }
   planning = true;
-  worker.postMessage({ id: ++asked, course, settings });
+  worker.postMessage({ id: ++asked, course, settings, through: options.through });
   renderStatus();
 }
 worker.onmessage = ({ data }: MessageEvent<{ id: number; plan: Plan }>) => {
@@ -112,12 +116,16 @@ function restart() {
   if (plan?.poses.length) {
     driver = new PlanDriver(design, settings, plan, options.weight);
     learned = null;
-    if (options.pirouette && options.weight && options.course === 'Pirouette on the floor') {
-      // The learned pirouette (training/pirouette.py) follows the plan from shortly before the first wheel lifts.
-      const start = planAt(plan, sAt(plan, PIROUETTE[0])).state;
+    if (options.pirouette && options.weight && learnable()) {
+      // The learned driver (training/pirouette.py --yard) follows the plan from a second before it first steps to a second after
+      // it last does, as it learned to; the floor pirouette from shortly before the first wheel lifts.
+      const floor = options.course === 'Pirouette on the floor' && !options.through;
+      const at = (s: number) => planAt(plan!, s).time;
+      const [from, to] = floor ? PIROUETTE : [Math.max(0, at(plan.stepping[0][0]) - 1), Math.min(plan.poses[plan.poses.length - 1].time, at(plan.stepping[plan.stepping.length - 1][1]) + 1)];
+      const start = planAt(plan, sAt(plan, from)).state;
       sim = new PhysicsSim(design, reality(), start, settings.motors, undefined, undefined, options.flex ? DRAFT_FLEX : undefined);
-      const ref = reference(plan, PIROUETTE[0], PIROUETTE[1]);
-      learned = { driver: new LearnedFollower(design, pirouetting as unknown as Policy, ref), eyes: new Sensors(REALISTIC, Math.floor(Math.random() * 1e6)), home: start.body.p };
+      const ref = reference(plan, from, to);
+      learned = { driver: new LearnedFollower(design, following as unknown as Policy, ref), eyes: new Sensors(REALISTIC, Math.floor(Math.random() * 1e6)), home: start.body.p };
     } else if (options.learned && options.weight) {
       const start = balanceStart();
       sim = new PhysicsSim(design, reality(), start, settings.motors, undefined, undefined, options.flex ? DRAFT_FLEX : undefined);
@@ -142,6 +150,14 @@ function go(on: boolean) {
 }
 
 const fallen = () => sim instanceof PhysicsSim && sim.fallen;
+
+/** The learned driver knows the floor pirouette, and stepping through single obstacles; not stairs. */
+/** Whether the learned driver knows this course as it stands: the floor pirouette, or a training-yard lane stepped through,
+ *  unchanged. It hasn't learned to generalise to other obstacles yet (docs/progress.md, step 7). */
+const same = (a: Course, b: Course) => JSON.stringify(a) === JSON.stringify(b);
+const learnable = () => plan !== null && plan.stepping.length > 0 && (options.through
+  ? YARD.some((y) => same(course, y.course))
+  : options.course === 'Pirouette on the floor' && same(course, PLACES[options.course]));
 
 function push() {
   if (!sim || !driver || driver.finished || fallen()) return;
@@ -237,9 +253,9 @@ function keepBeyond() {
 }
 
 function buildPanel() {
-  gui.add(options, 'course', Object.keys(COURSES)).name('Course').onChange((name: CourseName) => {
+  gui.add(options, 'course', Object.keys(PLACES)).name('Course').onChange((name: string) => {
     select(null);
-    Object.assign(course, structuredClone(COURSES[name]));
+    Object.assign(course, structuredClone(PLACES[name]));
     edge = topEdge(course.stairs);
     for (const c of gui.controllersRecursive()) c.updateDisplay();
     going = false;
@@ -250,11 +266,12 @@ function buildPanel() {
   driving.add(settings, 'speed', 0.05, 1, 0.01).name('Top speed (m/s)').onFinishChange(replan);
   driving.add(options, 'pace', 0.1, 2, 0.1).name('Playback speed');
   driving.add(options, 'weight').name('Weight and momentum').onChange(restart);
+  driving.add(options, 'through').name('Step through single obstacles').onChange(replan);
   driving.add(options, 'learned').name('Learned: balance on two wheels').onChange(restart);
-  driving.add(options, 'pirouette').name('Learned: pirouette (its own course)').onChange((on: boolean) => {
-    if (on && options.course !== 'Pirouette on the floor') {
-      options.course = 'Pirouette on the floor';
-      Object.assign(course, structuredClone(COURSES[options.course]));
+  driving.add(options, 'pirouette').name('Learned: follow the plan (floor pirouette, training-yard lanes)').onChange((on: boolean) => {
+    if (on && !learnable()) {
+      options.course = options.through ? YARD[2].name : 'Pirouette on the floor';
+      Object.assign(course, structuredClone(PLACES[options.course]));
       edge = topEdge(course.stairs);
       for (const c of gui.controllersRecursive()) c.updateDisplay();
       going = false;

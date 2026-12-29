@@ -10,6 +10,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "strides": "esbuild tools/make-strides.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/make-strides.mjs && node node_modules/.cache/make-strides.mjs",
+    "tune-through": "esbuild tools/tune-through.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/tune-through.mjs && node node_modules/.cache/tune-through.mjs",
     "tune-over": "esbuild tools/tune-over.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/tune-over.mjs && node node_modules/.cache/tune-over.mjs",
     "research": "node research/run.mjs",
     "lighter-legs": "node research/lighter-legs.mjs",

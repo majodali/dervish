@@ -1,0 +1,9 @@
+Pirouette on the floor: 3.0 to 14.0 s of its plan
+rules run 13: too slow, furthest from the plan 304 mm
+rules run 16: fell at 10.52 s, furthest from the plan 284 mm
+rules run 20: too slow, furthest from the plan 445 mm
+rules run 22: fell at 3.38 s, furthest from the plan 266 mm
+rules run 23: fell at 13.12 s, furthest from the plan 269 mm
+rules run 27: too slow, furthest from the plan 108 mm
+rules run 30: fell at 11.32 s, furthest from the plan 324 mm
+rules: got through 23 of 30; furthest from the plan's hub: median 85 mm, worst 445 mm; time 14.14 s; arms at 95% of strength 4.4% of the time, rms 0.23

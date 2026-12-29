@@ -1,0 +1,6 @@
+Up and off 150 mm: 1.2 to 18.1 s of its plan
+learned run 27: lost its place at 5.81 s, furthest from the plan 251 mm
+learned: got through 29 of 30; furthest from the plan's hub: median 34 mm, worst 251 mm; time 16.84 s; arms at 95% of strength 7.6% of the time, rms 0.28
+rules run 3: too slow, furthest from the plan 157 mm
+rules run 21: too slow, furthest from the plan 127 mm
+rules: got through 28 of 30; furthest from the plan's hub: median 64 mm, worst 250 mm; time 19.74 s; arms at 95% of strength 0.3% of the time, rms 0.26

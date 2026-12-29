@@ -1,0 +1,4 @@
+Over a 40 mm sill: 1.2 to 10.4 s of its plan
+learned run 9: fell at 6.87 s, furthest from the plan 200 mm
+learned: got through 29 of 30; furthest from the plan's hub: median 27 mm, worst 200 mm; time 9.18 s; arms at 95% of strength 1.4% of the time, rms 0.22
+rules: got through 30 of 30; furthest from the plan's hub: median 33 mm, worst 271 mm; time 10.23 s; arms at 95% of strength 0.5% of the time, rms 0.25

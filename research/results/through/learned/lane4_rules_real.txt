@@ -1,0 +1,29 @@
+Up and off 197 mm: 1.2 to 21.8 s of its plan
+rules run 1: too slow, furthest from the plan 138 mm
+rules run 2: too slow, furthest from the plan 310 mm
+rules run 4: fell at 9.93 s, furthest from the plan 324 mm
+rules run 5: too slow, furthest from the plan 213 mm
+rules run 6: too slow, furthest from the plan 169 mm
+rules run 7: too slow, furthest from the plan 239 mm
+rules run 8: too slow, furthest from the plan 267 mm
+rules run 9: too slow, furthest from the plan 361 mm
+rules run 10: fell at 10.69 s, furthest from the plan 467 mm
+rules run 11: too slow, furthest from the plan 193 mm
+rules run 12: fell at 5.53 s, furthest from the plan 384 mm
+rules run 13: too slow, furthest from the plan 247 mm
+rules run 14: too slow, furthest from the plan 258 mm
+rules run 15: too slow, furthest from the plan 204 mm
+rules run 16: too slow, furthest from the plan 204 mm
+rules run 17: too slow, furthest from the plan 321 mm
+rules run 18: too slow, furthest from the plan 337 mm
+rules run 20: too slow, furthest from the plan 213 mm
+rules run 21: too slow, furthest from the plan 244 mm
+rules run 22: too slow, furthest from the plan 314 mm
+rules run 23: too slow, furthest from the plan 276 mm
+rules run 24: too slow, furthest from the plan 205 mm
+rules run 25: fell at 5.35 s, furthest from the plan 412 mm
+rules run 26: too slow, furthest from the plan 228 mm
+rules run 27: too slow, furthest from the plan 336 mm
+rules run 29: fell at 9.07 s, furthest from the plan 341 mm
+rules run 30: too slow, furthest from the plan 209 mm
+rules: got through 3 of 30; furthest from the plan's hub: median 258 mm, worst 467 mm; time 25.55 s; arms at 95% of strength 8.3% of the time, rms 0.30

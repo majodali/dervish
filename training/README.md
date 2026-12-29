@@ -26,9 +26,12 @@ Run `npm run mjcf` again whenever the design or strides change. Tested with MuJo
 | `dervish/balance.py` | Step 4's task on the GPU: thousands of robots balancing on two wheels, each with its own friction, contact stiffness, hub mass, motor strength, sensing errors and delay, and (unless `flex=False`) stiffness and play, shoved now and then. In rsl-rl's form |
 | `balance.py` | `train` trains it with PPO (logs and checkpoints in `runs/`, not kept) and writes `policies/balance.json`; `test` tries a policy on 2,048 robots, `--sweep` on stiffer and softer parts and more play; `--rigid` for the rigid model |
 | `dervish/pirouette.py` | Step 6's task: following the plan for "Pirouette on the floor" (`src/core/reference.ts`, written to `models/pirouette.json` by `mjcf.ts`), the plan's speeds and efforts plus the policy's corrections, each robot starting somewhere along it |
-| `pirouette.py` | `train` and `test` for it, as `balance.py`; writes `policies/pirouette.json` |
+| `pirouette.py` | `train` and `test` for it, as `balance.py`; writes `policies/pirouette.json`. With `--yard`, the same on every lane of the yard (`models/yard.xml`, references in `models/yard.json`), each robot in a lane drawn at random (`--weights` to draw some more often, `--lanes` for only some); writes `policies/yard.json`, and `test` gives each lane's score |
+| `why_fell.py` | When and why robots fall in one lane of the yard, by the test that ended each run: `why_fell.py <lane> [policy]` |
+| `widen.py` | Gives a checkpoint one more input, weighted zero, so training can carry on after an observation is added |
 | `export.py` | Writes a checkpoint's actor as a policy file, to try a run that is still going |
-| `policies/pirouette.json` | The trained follower (68 in, two layers of 128, 18 out), run by `LearnedFollower` in `src/core/learned.ts` |
+| `policies/yard.json` | The trained follower (69 in, two layers of 128, 18 out), run by `LearnedFollower` in `src/core/learned.ts`: the floor pirouette and the yard's eight hand-made lanes |
+| `policies/pirouette.json` | Step 6's follower, 68 in: from before the heading error was added, so today's `LearnedFollower` can't run it (it did at commit 8182fe1) |
 | `policies/balance.json` | The trained balancer: a small network (54 in, two layers of 128, 18 out), run in the browser and in Rapier by `src/core/learned.ts` |
 | `stand.py` | Stands the robot for 3 s; `--rapier` compares with `research/stand.ts`; `--flex` with the drafted parts giving, in both |
 | `drive.py` | One drive in MuJoCo by the rule-based driver, through `research/bridge.ts`. `--shove at,angle,size,turn`; `SENSE` etc. passed on |
@@ -215,3 +218,44 @@ task to show a limit on play: 0.5° is fine, but 1° in the arm bearings and the
 
 Try it: on the drive page, tick **Learned: pirouette (its own course)**, which switches to that course, and **Arms and shin
 bend (drafted parts)** if wanted. In Node: `npm run research -- pirouette` (see `../research/README.md`).
+
+## Step 7: stepping through (29 December 2026)
+
+**The yard.** One model holds several lanes 4 m apart, each with one obstacle (`src/core/yard.ts`). Each robot starts in a lane
+drawn at random, at some moment of that lane's plan, and never meets the others. `tools/mjcf.ts` writes the model and every
+lane's reference. The planner works out each lane on its own course and then moves it into place, because the planner's floor,
+like Rapier's, is only 6 m wide. There are eight hand-made lanes:
+- the floor pirouette;
+- up onto and off platforms of 50, 100, 150 and 197 mm, and of 150 mm turned 20°;
+- a 100 mm bar;
+- a 40 mm sill.
+
+Stepping-through lanes run from a second before the first wheel lifts to a second after the last lands. Then come 24 lanes with
+random obstacles, kept only if the planner can step through them cleanly.
+
+**What changed in the task:**
+- It runs on any set of lanes, each with its own reference and timeout.
+- A non-finite reward counts as a fall.
+- The driver now also sees how far it seems to be turned from the plan's heading. The sensed heading is off by about
+  0.02 rad at realistic sensing.
+
+**Training.** From step 6's driver:
+- 3,000 iterations on the eight lanes;
+- 6,000 more once the turning version was chosen;
+- 3,000 more, with the angled platform drawn four times as often.
+
+That took about 3½ hours. The angled platform had been at 37%.
+
+**Results** (realistic sensing, shoves up to 0.15 m/s, drafted bending parts; full tables in `docs/progress.md`):
+- MuJoCo: 96.8% of 2,048 (98.3% with perfect sensing, 99.6% unshoved), every lane at 93% or more.
+- Rapier, 30 runs per lane: 27 to 30 through, against 3 to 30 for the rules with the same sensing and 28 to 30 for the rules
+  with perfect senses.
+- Stiffness from 0.25 to 2 times the drafted parts: 96.1 to 96.9%. Play of 0.5° / 1°: 93.4% / 68.8%.
+
+**Not yet: obstacles it never trained on.** On courses from `courses.ts`, it gets 0, 30 and 3 of 30, where the rules get 21, 28 and
+28. On the 24 random lanes, it gets 42.5%. Training on all 32 lanes broke the lanes it knew, even after the heading input was
+added (`widen.py` carried the checkpoint over). Generalising waits for step 8, with training from scratch on varied courses.
+The drive page offers the learned driver only on courses it knows.
+
+Try it: on the drive page, tick **Step through single obstacles**, choose a **Training yard** course, then tick **Learned:
+follow the plan**. In Node: `LANE=<n> npm run research -- pirouette`, or `COURSE=<name>` for one it never saw.

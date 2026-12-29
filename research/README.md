@@ -9,7 +9,8 @@ Run one from the repo root with `npm run research -- <name> <arguments>`.
 | `shoves` | How many of the same 30 shoved drives arrive, and how hard do the motors work? | joint (`yaw`, `elbow`, `slide`, `steer`, `drive`, `all` or `base`), times as strong |
 | `sense-check` | One unshoved drive with the driver sensing through `SENSE`: what it senses against what is so, every quarter second. `QUIET=1` prints only the outcome; `LATE=body,tipping` makes only those senses one step late; `COURSE=` another course | none |
 | `balance` | Does the balancer learned in MuJoCo (`training/policies/balance.json`) stay up on two wheels in Rapier, shoved, sensing as a real robot would? `RUNS` (50), `SENSE` (`real`; `perfect` for none), `SHOVE` (largest, m/s; 0.15), `SEED`, `POLICY`, `SHOW=1` prints each second; `FLEX=draft` for arms and shin that bend, `STIFF` times as stiff, `PLAY` degrees of play | none |
-| `pirouette` | Does the learned pirouette (`training/policies/pirouette.json`) get through "Pirouette on the floor" in Rapier, shoved, sensing as a real robot would, and how do the rules fare from the same moment with the same shoves? `RUNS` (30), `SENSE`, `RULES_SENSE` (`perfect`), `SHOVE`, `SEED`, `POLICY`, `FLEX`/`STIFF`/`PLAY`, `STEADY`/`SMOOTH` for the rules, `WHO=learned` or `rules` | none |
+| `pirouette` | Does the learned follower (`training/policies/yard.json`) get through "Pirouette on the floor" in Rapier, shoved, sensing as a real robot would, and how do the rules fare from the same moment with the same shoves? `LANE=<n>` for a lane of the training yard (`src/core/yard.ts`) stepped through, `COURSE=<name>` for a course from `courses.ts` stepped through. `RUNS` (30), `SENSE`, `RULES_SENSE` (`perfect`), `SHOVE`, `SEED`, `POLICY`, `FLEX`/`STIFF`/`PLAY`, `STEADY`/`SMOOTH` for the rules, `WHO=learned` or `rules` | none |
+| `through` | Does a version of stepping through single obstacles plan cleanly on the test courses, how long does it take, and (`DRIVE=n`) do the rules drive it in Rapier, gently nudged? `pirouette` plans as before, for comparison; `COURSES` picks courses, `SEED` other nudges | `rolling`, `stopping`, `turning` or a settings `.json` |
 | `stand`, `bridge` | For `training/`: the robot standing in Rapier, and the rule-based driver answering MuJoCo's senses over stdin | see `../training/README.md` |
 | `flex` | How far do the arms and shin give with the robot standing, and does the flexing simulation stay steady? | none; `FLEX` as for `shoves` |
 | `flex-table` | How stiff are the arms, bearings and shin at the carriage and tyre, by beam theory, over a climb? | none |
@@ -70,3 +71,12 @@ A file `<folder>/collect/over.json` supplies the step-over motion.
 `results/` holds what the finished runs printed: `strength`, `dimensions` (`.list` files give each search's settings),
 `steps`, `step-over` and `one-joint`. In `strength`, files starting `mass_` used strides tuned for the old weights, so they
 are not a fair test of lighter legs. The step-over motion in use is `step-over/o0.229_3_b.json`.
+
+`results/through` is step 7, stepping through:
+- `tuning/` and `refined/` hold what `npm run tune-through` found for each version and seed (`src/core/through.json` is
+  `refined/turning_from_turning_1.json`).
+- `drive_*.txt` and `drive30_*.txt` are the rules' drives of each (10 and 30 per course, `SEED` 2).
+- `learned/` has the learned driver against the rules on each lane of the yard (`lane<n>_drafted.txt`: learned after 12,000
+  iterations, rules with perfect senses; `_rules_real`: the rules with realistic senses).
+- `learned3/` has the driver in use on each lane, and on three courses it never trained on (`unseen0` to `2`: "Over a low
+  platform", "Over a door sill", "Over something at an angle", with the rules at realistic senses).

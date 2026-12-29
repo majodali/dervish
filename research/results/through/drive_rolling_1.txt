@@ -1,0 +1,9 @@
+sill           22 bad of 707, 13.3 s | Leg can't reach: elbow at its limit x22 | drove 10/10 in 13.4 s
+angle          31 bad of 694, 12.3 s | Leg can't reach: yaw at its limit x31 | drove 0/10 (stuck 2.25, stuck 2.26, stuck 2.26, stuck 2.26)
+platform       0 bad of 1026, 21.7 s | drove 8/10 in 22.7 s (fell 2.93, fell 2.80)
+step 50        0 bad of 1104, 23.1 s | drove 10/10 in 24.5 s
+step 100       0 bad of 1104, 24.3 s | drove 3/10 in 28.2 s (fell 1.90, fell 1.90, fell 1.93, fell 1.89)
+step 150       0 bad of 1104, 28.1 s | drove 10/10 in 30.8 s
+step 197       0 bad of 1104, 31.7 s | drove 10/10 in 33.8 s
+step 150 @20   1 bad of 1069, 22.0 s | The robot would begin to topple: n mm off balance x1 | drove 9/10 in 23.0 s (fell 3.04)
+bar 100        0 bad of 663, 12.0 s | drove 10/10 in 12.0 s

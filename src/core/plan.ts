@@ -22,7 +22,7 @@ import { DEG, lerp, wrap, type Vec3 } from './math';
 import { massHeight, misses, paces, shiftsFor, speedsFor, timesAt, type Moment } from './momentum';
 import { defaultSettings, type DriveSettings } from './motors';
 import { between, ease, smooth } from './smooth';
-import { blend, strideFor, strideRange, type StrideSet } from './strides';
+import { blend, strideFor, strideRange, type StrideSet, type ThroughParams } from './strides';
 import { defaultStairs } from './stairs';
 import { validate, type World } from './validate';
 
@@ -409,6 +409,156 @@ function balanceOnTwo(d: RobotDesign, drafts: Draft[], times: number[]) {
   });
 }
 
+// ---- Stepping through ----
+
+/** Somewhere a wheel can't stand, between one level and the next: a step's edge, or something to step over. */
+interface Zone { from: number; to: number; top: number }
+
+function zonesOf(c: Crossing): Zone[] {
+  const zones: Zone[] = [];
+  for (let i = 1; i < c.levels.length; i++) {
+    const [a, b] = [c.levels[i - 1], c.levels[i]];
+    if (Math.abs(a.z - b.z) > 1e-6) zones.push({ from: a.to, to: b.from, top: Math.max(a.z, b.z) });
+  }
+  for (const r of c.ridges) zones.push({ from: r.from, to: r.to, top: r.top });
+  return zones.sort((p, q) => p.from - q.from);
+}
+
+/** Where each wheel is, seen from above, when the robot rolls: angles from the body's heading. */
+function rollingAngles(d: RobotDesign): number[] {
+  const legs = rollingLegs(d);
+  const body: BodyPose = { p: [0, 0, 0.4], yaw: 0, pitch: 0, roll: 0 };
+  return legs.map((_, leg) => {
+    const [x, y] = footPose(d, { body, legs }, leg).point;
+    return Math.atan2(y, x);
+  });
+}
+
+/** One wheel's time in the air: from hub position a to b, from x0 on one level to x1 on the next, over a zone. */
+interface Swing { a: number; b: number; x0: number; x1: number; from: Level; to: Level; zone: Zone; before: number; after: number }
+
+/**
+ * Stepping through a crossing: the hub goes straight along it, at y = 0, and each wheel in turn lifts over every edge as it
+ * comes to it, while the other two stay down. Heights of the hub come later.
+ */
+function stepThrough(d: RobotDesign, c: Crossing, p: ThroughParams, problems: string[]): Draft[] {
+  const zones = zonesOf(c);
+  const angles = rollingAngles(d);
+  const levelAt = (x: number) => c.levels.find((l) => x >= l.from && x < l.to) ?? c.levels[x < 0 ? 0 : c.levels.length - 1];
+  const first = zones[0]?.from ?? 0;
+  const yawAt = (s: number) => p.yaw + p.turn * (s - first);
+  /** Where a wheel would be with the robot rolling and the hub at s. */
+  const base = (leg: number, s: number): Vec2 => {
+    const a = yawAt(s) + angles[leg];
+    return [s + p.radius * Math.cos(a), p.radius * Math.sin(a)];
+  };
+  /** The hub position at which a wheel would be at x. */
+  const hubFor = (leg: number, x: number) => {
+    let [lo, hi] = [x - 2 * p.radius - 1, x + 2 * p.radius + 1];
+    for (let i = 0; i < 50; i++) {
+      const mid = (lo + hi) / 2;
+      if (base(leg, mid)[0] < x) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
+
+  const swings = [0, 1, 2].map((leg) => zones.map((zone): Swing => {
+    const x0 = zone.from - d.wheelRadius - p.before;
+    const x1 = zone.to + d.wheelRadius + p.after;
+    // The wheel goes x1 - x0 while the hub goes p.swing; it drops back first by a share of the difference, then makes up the rest.
+    let a = hubFor(leg, x0);
+    for (let i = 0; i < 6; i++) {
+      const extra = x1 - x0 - (base(leg, a + p.swing)[0] - base(leg, a)[0]);
+      a = hubFor(leg, x0 + p.lag * extra);
+    }
+    const b = a + p.swing;
+    return { a, b, x0, x1, from: levelAt(x0), to: levelAt(x1), zone, before: x0 - base(leg, a)[0], after: x1 - base(leg, b)[0] };
+  }));
+  for (const leg of swings) for (let i = 1; i < leg.length; i++) {
+    if (leg[i].a < leg[i - 1].b + 0.02) problems.push('A wheel would have to lift again before it has landed: the edges are too close together');
+  }
+  const all = swings.flat();
+  const begin = Math.min(...all.map((w) => w.a)) - p.gather - 0.05;
+  const end = Math.max(...all.map((w) => w.b)) + p.gather + 0.05;
+
+  // Hub positions to sample: every ROLL_STEP, and at least 60 times while a wheel is in the air. The spacing changes gradually
+  // between the two, as the timing needs: it is limited by the slowest of the samples near each.
+  const spacing = (s: number) => Math.min(ROLL_STEP, ...all.map((w) => (w.b - w.a) / 60 + 0.1 * Math.max(0, w.a - s, s - w.b)));
+  const hubs: number[] = [];
+  for (let s = begin; s < end; s += spacing(s)) hubs.push(s);
+  hubs.push(end);
+
+  /** How much a swing has begun or not yet ended, 0 to 1, as the hub goes from gathering for it to letting go after it. */
+  const during = (w: Swing, s: number) => (s < w.a ? ease((s - (w.a - p.gather)) / p.gather) : s > w.b ? 1 - ease((s - w.b) / p.gather) : 1);
+  /** Where a wheel on the ground is: dropping back before it lifts and catching up after it lands, and moving round to balance the robot while another is in the air. */
+  const planted = (leg: number, s: number): Vec2 => {
+    let dx = 0;
+    for (const w of swings[leg]) {
+      if (s <= w.a && s > w.a - p.gather) dx += w.before * ease((s - (w.a - p.gather)) / p.gather);
+      if (s >= w.b && s < w.b + p.gather) dx += w.after * (1 - ease((s - w.b) / p.gather));
+    }
+    // While another wheel is in the air, the two down move round towards it, until the line between them is `spread` of the way
+    // to passing through the hub: 60 degrees between them, `share` of it by the one going clockwise. The elbows fold one way, so
+    // a wheel has much further to go clockwise before its arm reaches the end of its swing.
+    let turn = 0;
+    const mine = yawAt(s) + angles[leg];
+    swings.forEach((other, j) => {
+      if (j === leg) return;
+      const toward = Math.sign(wrap(yawAt(s) + angles[j] - mine));
+      for (const w of other) turn += toward * p.spread * 60 * DEG * (toward < 0 ? p.share : 1 - p.share) * during(w, s);
+    });
+    return [s + dx + p.radius * Math.cos(mine + turn), p.radius * Math.sin(mine + turn)];
+  };
+
+  /** A wheel on the ground keeps as far from the edges as it was when it lifted or landed: softly, so as not to jerk. */
+  const keepOff = (leg: number, s: number, [x, y]: Vec2): Vec2 => {
+    const soft = 0.005;
+    const after = swings[leg].filter((w) => w.b <= s + 1e-9).at(-1);
+    const before = swings[leg].find((w) => w.a >= s - 1e-9);
+    if (after) x = after.x1 + soft * Math.log1p(Math.exp((x - after.x1) / soft));
+    if (before) x = before.x0 - soft * Math.log1p(Math.exp((before.x0 - x) / soft));
+    return [x, y];
+  };
+
+  const foot = (leg: number, s: number): PlanFoot => {
+    const swing = swings[leg].find((w) => s > w.a && s < w.b);
+    if (!swing) {
+      const [x, y] = keepOff(leg, s, planted(leg, s));
+      const level = levelAt(x);
+      return { point: [x, y, level.z], heading: 0, planted: true, from: level.id, to: level.id, done: 1 };
+    }
+    const { a, b, from, to, zone } = swing;
+    const [start, finish] = [keepOff(leg, a, planted(leg, a)), keepOff(leg, b, planted(leg, b))];
+    const rate = (s: number, h: number) => [0, 1].map((k) => (keepOff(leg, s + h, planted(leg, s + h))[k] - keepOff(leg, s, planted(leg, s))[k]) / h);
+    const [leaving, arriving] = [rate(a - 1e-4, 1e-4), rate(b, 1e-4)];
+    const along = (q: number, k: number) => hermite(q, start[k], leaving[k] * (b - a), finish[k], arriving[k] * (b - a));
+    const f = (s - a) / (b - a);
+    const tuck = p.tuck * Math.sin(Math.PI * f);
+    const angle = Math.atan2(along(f, 1), along(f, 0) - s);
+    const [x, y] = [along(f, 0) - tuck * Math.cos(angle), along(f, 1) - tuck * Math.sin(angle)];
+    // Clear of the zone wherever the wheel is over it, then down at a slope onto the level beyond.
+    let [f1, f2] = [0.3, 0.7];
+    for (let q = 0; q <= 1; q += 0.01) if (along(q, 0) < zone.from - d.wheelRadius) f1 = q;
+    for (let q = 1; q >= 0; q -= 0.01) if (along(q, 0) > zone.to + d.wheelRadius) f2 = q;
+    f1 = Math.max(0.05, Math.min(f1, 0.45));
+    f2 = Math.min(0.95, Math.max(f2, f1 + 0.1));
+    const high = zone.top + p.clear;
+    const lift = curve([0, f1, f2, 1], [from.z, high, high, to.z], [0, 0, 0, 0]);
+    const left = Math.hypot(finish[0] - x, finish[1] - y);
+    const z = Math.max(lift(f), to.z + LAND_ABOVE * Math.tanh(left / LAND_WITHIN) - LAND_RISE * Math.max(0, left - LAND_FROM));
+    return { point: [x, y, z], heading: 0, planted: false, from: from.id, to: to.id, done: ease(f) };
+  };
+
+  const drafts = hubs.map((s): Draft => ({
+    s,
+    body: { p: [s, 0, 0], yaw: yawAt(s), pitch: 0, roll: 0 },
+    feet: [0, 1, 2].map((leg) => foot(leg, s)),
+  }));
+  balanceOnTwo(d, drafts, hubs);
+  return drafts;
+}
+
 /** The hub's height at each sample: as straight a line as the shins allow. `window` is how many samples to smooth over. */
 function hubHeights(d: RobotDesign, drafts: Draft[], window: number): number[] {
   const SPARE = 0.008;
@@ -591,12 +741,22 @@ function findCrossings(course: Course, path: Vec2[], set: StrideSet, problems: s
       else if (!inside.includes(true)) problems.push(`The path passes too close to box ${index + 1}; go over it, or further round`);
       else if (inside[0] || inside[inside.length - 1]) problems.push(`The path must start and end off box ${index + 1}`);
       else {
+        const edges: { at: number; make: () => Crossing }[] = [];
         for (let i = 1; i < path.length; i++) {
           if (inside[i] === inside[i - 1]) continue;
           const [out, into] = inside[i] ? [path[i - 1], path[i]] : [path[i], path[i - 1]];
           const make = boxEdge(b, index, out, into, inside[i], z, z > 0 ? stairs.risers : 0, problems);
-          if (make) found.push({ at: i, box: index, platform: true, half: 0, make });
+          if (make) edges.push({ at: i, make });
         }
+        // Stepping through, a platform crossed from one side to the opposite one is a single crossing: up, along and down.
+        const [up, down] = edges.map((e) => e.make());
+        if (set.through && edges.length === 2 && Math.abs(wrap(up.yaw - down.yaw - Math.PI)) < 1e-6) {
+          const top = up.levels[1];
+          const across = Math.abs(wrap(up.yaw - b.yaw)) < 1e-6 || Math.abs(wrap(up.yaw - b.yaw - Math.PI)) < 1e-6 ? b.depth : b.width;
+          top.to = across / 2;
+          up.levels.push({ ...up.levels[0], from: across / 2, to: Infinity });
+          found.push({ at: edges[0].at, box: index, platform: true, half: 0, make: () => up });
+        } else for (const e of edges) found.push({ at: e.at, box: index, platform: true, half: 0, make: e.make });
       }
       return;
     }
@@ -673,6 +833,7 @@ function solve(d: RobotDesign, drafts: Draft[], world: World, settings: DriveSet
         wrong.push(`Leg ${legName(leg)} can't reach${at ? `: ${at.name} at its limit` : ''}`);
       } else if (feet[leg].planted && !report.wheels[leg].planted) wrong.push(`Leg ${legName(leg)} wheel has nothing to stand on`);
     });
+    if (feet.filter((f) => f.planted).length < 2) wrong.push('Fewer than two wheels would be down');
     if (off[i] > OFF_BALANCE) wrong.push(`The robot would begin to topple: ${mm(off[i])} off balance`);
     poses.push({ s, time: times[i], off: off[i], loads: [], state, feet, problems: wrong, gap: report.closest?.distance ?? null });
   });
@@ -724,18 +885,17 @@ export function makePlan(course: Course, set: StrideSet, settings = defaultSetti
     for (const p of drafts.length ? part.slice(1) : part) drafts.push({ ...p, s: p.s + offset });
     plan.length = drafts[drafts.length - 1].s;
   };
-  /** The level rolled on at a point of the path; `on` is the crossing just made, if it ended on top of a box. */
-  const floorAt = (i: number, on?: Crossing): [number, SurfaceId] => {
+  /** The level rolled on at a point of the path; `on` is the level the crossing just made ended on. */
+  const floorAt = (i: number, on?: Level): [number, SurfaceId] => {
     const z = groundAt(course.stairs, ...path[i]);
-    const box = on?.levels.find((l) => l.id >= BOX);
-    return box ? [box.z, box.id] : [z, z > 0 ? course.stairs.risers : 0];
+    return on && on.id >= BOX ? [on.z, on.id] : [z, z > 0 ? course.stairs.risers : 0];
   };
 
   let previous: Draft | null = null;
   let from = 0;
-  let on: Crossing | undefined;
+  let on: Level | undefined;
   for (const c of findCrossings(course, path, set, problems)) {
-    const steps = pirouette(d, c, set, problems);
+    const steps = set.through && !c.hasStairs ? stepThrough(d, c, set.through, problems) : pirouette(d, c, set, problems);
     if (c.direction < 0) steps.reverse();
     // Where the path enters and leaves, and how far to the side it is on the way across.
     const local = path.map((p) => toLocal(c, p));
@@ -776,7 +936,7 @@ export function makePlan(course: Course, set: StrideSet, settings = defaultSetti
     plan.stepping.push([enters, plan.length]);
     previous = ready[ready.length - 1];
     from = end;
-    on = c.direction > 0 ? c : undefined;
+    on = c.direction > 0 ? c.levels[c.levels.length - 1] : c.levels[0];
   }
   append(roll(d, path.slice(from), ...floorAt(path.length - 1), previous, null));
 

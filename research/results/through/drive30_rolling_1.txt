@@ -1,0 +1,9 @@
+sill           8 bad of 703, 11.5 s | Leg can't reach: elbow at its limit x8 | drove 30/30 in 11.7 s
+angle          0 bad of 689, 12.3 s | drove 29/30 in 12.6 s (fell 1.57)
+platform       0 bad of 1020, 21.9 s | drove 30/30 in 25.3 s
+step 50        0 bad of 1097, 21.5 s | drove 29/30 in 23.9 s (fell 3.07)
+step 100       0 bad of 1097, 24.1 s | drove 19/30 in 28.5 s (fell 1.92, fell 1.90, fell 1.93, fell 2.00)
+step 150       0 bad of 1097, 28.0 s | drove 29/30 in 32.3 s (fell 2.10)
+step 197       0 bad of 1097, 31.8 s | drove 15/30 in 38.5 s (fell 2.02, fell 1.92, fell 1.93, fell 1.94)
+step 150 @20   0 bad of 1061, 22.2 s | drove 21/30 in 26.3 s (fell 1.43, fell 1.42, fell 1.44, fell 1.42)
+bar 100        0 bad of 656, 11.9 s | drove 28/30 in 12.8 s (fell 1.67, fell 1.66)

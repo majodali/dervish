@@ -48,19 +48,30 @@ class Pirouette(Balance):
     """A vectorised environment in rsl-rl's form. Shares Balance's sensing, shoves, contacts, motors and springs."""
 
     def __init__(self, num_envs=4096, device="cuda", seed=1, shove=0.15, sensing=(0.0, 1.5), delay=(0, 2), randomise=True,
-                 flex=True, stiff=STIFF, play=PLAY, from_start=0.3):
+                 flex=True, stiff=STIFF, play=PLAY, from_start=0.3, course=COURSE, reference="pirouette.json", lanes=None, weights=None):
         self.num_envs, self.device = num_envs, device
         self.shove_most, self.sensing_range, self.delay_range, self.randomise = shove, sensing, delay, randomise
         self.stiff_range, self.play_range, self.from_start = stiff, play, from_start
         self.gen = torch.Generator(device=device).manual_seed(seed)
-        model, meta = load(f"{COURSE}-flex" if flex else COURSE)
+        model, meta = load(f"{course}-flex" if flex else course)
         self.mjm, self.meta = model, meta
         robot = Robot(model, meta)
-        ref = json.loads((MODELS / "pirouette.json").read_text())
+        ref = json.loads((MODELS / reference).read_text())
+        # One reference, or several side by side (the yard, src/core/yard.ts): frames of all of them in one list, each robot in one.
+        every = ref["lanes"] if "lanes" in ref else [ref]
+        chosen = list(range(len(every))) if lanes is None else list(lanes)
+        self.lane_names = [every[i].get("name", course) for i in chosen]
+        # How often each lane is chosen when a robot starts again: harder ones more often, if asked.
+        self.lane_weights = torch.tensor([1.0] * len(chosen) if weights is None else [float(w) for w in weights], device=device)
         n, dev = num_envs, device
         t = lambda a, dtype=torch.float32: torch.as_tensor(np.asarray(a), dtype=dtype, device=dev)
-        f = ref["frames"]
+        f = [x for i in chosen for x in every[i]["frames"]]
         self.frames = len(f)
+        sizes = [len(every[i]["frames"]) for i in chosen]
+        self.length = t(sizes, torch.long)
+        self.offset = t(np.cumsum([0] + sizes[:-1]), torch.long)
+        self.first_of = torch.repeat_interleave(self.offset, self.length)
+        self.end_of = self.first_of + torch.repeat_interleave(self.length, self.length) - 1
         self.ref_p = t([x["p"] for x in f])
         self.ref_yaw = t([x["yaw"] for x in f])
         self.ref_joints = t([x["joints"] for x in f])          # T, 3, 4
@@ -68,10 +79,10 @@ class Pirouette(Balance):
         self.ref_effort = t([x["effort"] for x in f])          # T, 3, 4
         self.ref_planted = t([x["planted"] for x in f], torch.bool)
         self.ref_lift = t([x["lift"] for x in f])
-        self.cfg = {"course": COURSE, "flex": flex, "frames": self.frames}
+        self.cfg = {"course": course, "reference": reference, "lanes": self.lane_names, "flex": flex, "frames": self.frames}
         self.dt = 1 / RATE
         self.ticks = int(round(self.dt / model.opt.timestep))
-        self.max_episode_length = self.frames - 1
+        self.max_episode_length = max(sizes) - 1
         self.num_actions = 18
         self.qadr, self.vadr, self.act = (t(x.reshape(-1), torch.long) for x in (robot.qadr, robot.vadr, robot.act))
         self.on_speed, self.on_position, self.strength, self.ahead = (t(np.tile(x, 3)) for x in (robot.on_speed, robot.on_position, robot.strength, robot.ahead))
@@ -87,7 +98,7 @@ class Pirouette(Balance):
             lut[g] = k
         # The floor and the 1 mm mat count as ground; anything else touched (walls, stairs) is scraping.
         self.tyre_of = t(lut, torch.long)
-        self.start_yaw = meta["starts"][COURSE]["body"]["yaw"]
+        self.start_yaw = meta["starts"][course]["body"]["yaw"]
 
         data = mujoco.MjData(model)
         mujoco.mj_forward(model, data)
@@ -117,10 +128,12 @@ class Pirouette(Balance):
         self.actions, self.last_actions = z(n, 18), z(n, 18)
         self.episode_length_buf = torch.zeros(n, dtype=torch.long, device=dev)
         self.start = torch.zeros(n, dtype=torch.long, device=dev)
+        self.lane = torch.zeros(n, dtype=torch.long, device=dev)
         self.pressing, self.last_pressing = z(n, 3), z(n, 3)
         self.scraping = torch.zeros(n, dtype=torch.bool, device=dev)
         self.last_v = z(n, 2)
         self.odometry = z(n, 2)
+        self.facing_error = z(n)
         self.sense = {k: z(n) for k in REAL}
         self.delay = torch.zeros(n, dtype=torch.long, device=dev)
         self.strong = torch.ones(n, device=dev)
@@ -136,7 +149,11 @@ class Pirouette(Balance):
     # The plan
     @property
     def frame(self):
-        return torch.clamp(self.start + self.episode_length_buf, max=self.frames - 1)
+        return self.offset[self.lane] + torch.minimum(self.start + self.episode_length_buf, self.length[self.lane] - 1)
+
+    def _later(self, k, by=1):
+        """The frame `by` after k, or the last of its reference."""
+        return torch.minimum(k + by, self.end_of[k])
 
     def _plan_qpos(self, k):
         """MuJoCo's state for frame(s) k, as the plan has it: hub, joints, and velocities."""
@@ -149,7 +166,7 @@ class Pirouette(Balance):
         for leg in range(3):
             qpos[:, idx[leg, :4]] = j[:, leg]
         qvel = self.qvel0.repeat(m, 1) * 0
-        k1 = torch.clamp(k + 1, max=self.frames - 1)
+        k1 = self._later(k)
         qvel[:, 0:3] = (self.ref_p[k1] - self.ref_p[k]) * RATE
         qvel[:, 5] = (self.ref_yaw[k1] - self.ref_yaw[k]) * RATE
         v = self.vadr.reshape(3, 5)
@@ -167,11 +184,14 @@ class Pirouette(Balance):
         self.reset_mask.copy_(done)
         mjw.reset_data(self.m, self.d, reset=self.wp_mask)
         # Somewhere along the plan, or at its start; never in its last two seconds.
-        at = (self._u(k) * (self.frames - 2 * RATE)).long()
+        lane = torch.multinomial(self.lane_weights, k, replacement=True, generator=self.gen)
+        self.lane[ids] = lane
+        at = (self._u(k) * (self.length[lane] - 2 * RATE).clamp(min=1)).long()
         at = torch.where(self._u(k) < self.from_start, torch.zeros_like(at), at)
         self.start[ids] = at
         self.episode_length_buf[ids] = 0
-        qpos, qvel = self._plan_qpos(at)
+        g = self.offset[lane] + at
+        qpos, qvel = self._plan_qpos(g)
         # A little off: tipped, arms out of place, moving a little.
         tip = self._u(k, 2, lo=-0.02, hi=0.02)
         h = torch.stack([torch.ones(k, device=self.device), tip[:, 0] / 2, tip[:, 1] / 2, torch.zeros(k, device=self.device)], -1)
@@ -193,7 +213,7 @@ class Pirouette(Balance):
         self.actions[ids] = 0
         self.last_actions[ids] = 0
         weight = self.meta["totalMass"] * 9.81
-        self.pressing[ids] = torch.where(self.ref_planted[at], weight / 3, 0.0)
+        self.pressing[ids] = torch.where(self.ref_planted[g], weight / 3, 0.0)
         self.last_pressing[ids] = self.pressing[ids]
         self.last_v[ids] = qvel[:, 0:2]
         if self.randomise:
@@ -217,6 +237,8 @@ class Pirouette(Balance):
         self.lean[ids] = self._n(k, 2)
         # Where it thinks it is drifts from where it is, as wheel odometry would: up to about 20 mm at realistic sensing.
         self.odometry[ids] = self._n(k, 2) * 0.01 * level[:, None]
+        # And which way it thinks it faces, as the gyro's drift and the cameras' fixes leave it: about 0.02 rad.
+        self.facing_error[ids] = self._n(k) * 0.02 * level
         if self.springs is not None:
             sp = self.springs
             sp.stiff[ids] = self._u(k, lo=self.stiff_range[0], hi=self.stiff_range[1])
@@ -255,19 +277,21 @@ class Pirouette(Balance):
         off = joints.reshape(n, 3, 5)[:, :, :4] - self.ref_joints[k]
         off[:, :, 3] = wrap(off[:, :, 3])
         body = torch.cat([pitch[:, None], roll[:, None], self._heading(yaw, tip), self._heading(yaw, vel), turning[:, None]], -1)
-        # The plan: which wheels are down now and soon, how it has the hub moving, and how far the hub seems to be from its place.
-        soon = torch.cat([self.ref_planted[torch.clamp(k + a, max=self.frames - 1)].float() for a in AHEAD], -1)
-        k1 = torch.clamp(k + 1, max=self.frames - 1)
+        # The plan: which wheels are down now and soon, how it has the hub moving, how far the hub seems to be from its place,
+        # and how far it seems to be turned from the plan's heading.
+        soon = torch.cat([self.ref_planted[self._later(k, a)].float() for a in AHEAD], -1)
+        k1 = self._later(k)
         going = self._heading(yaw, (self.ref_p[k1, :2] - self.ref_p[k, :2]) * RATE)
         turn = (self.ref_yaw[k1] - self.ref_yaw[k]) * RATE
         place = self._heading(yaw, self.ref_p[k, :2] - (truth["p"][:, :2] + self.odometry))
-        plan = torch.cat([soon, going, turn[:, None], place], -1)
+        facing = wrap(self.ref_yaw[k] - self._yaw(truth) - self.facing_error)
+        plan = torch.cat([soon, going, turn[:, None], place, facing[:, None]], -1)
         actor = torch.cat([body, self.history.reshape(n, 14), off.reshape(n, 12), touching.float(), self.actions, plan], -1)
         self.history = torch.cat([body[:, None], self.history[:, :1]], 1)
         ty = r[:, 2]
         true = torch.cat([r[:, 0:2], self._heading(ty, r[:, 3:5]), self._heading(ty, r[:, 5:7]), r[:, 7:8], r[:, 8:11] / 100,
                           self._heading(ty, self.ref_p[k, :2] - truth["p"][:, :2]), wrap(self.ref_yaw[k] - self._yaw(truth))[:, None],
-                          (k.float() / self.frames)[:, None],
+                          ((k - self.offset[self.lane]).float() / self.length[self.lane])[:, None],
                           self.friction[:, 0:1, 0], self.solref[:, 0:1, 0] * 100, self.mass[:, self.hub:self.hub + 1] / 6,
                           self.delay[:, None].float(), self.strong[:, None]] + self._lot_flex(), -1)
         return TensorDict({"policy": actor, "critic": torch.cat([actor, true], -1)}, batch_size=[n])
@@ -370,8 +394,13 @@ class Pirouette(Balance):
         landed = ((self.pressing > 5) & (self.ref_lift[k] > UP)).any(-1)
         low = truth["p"][:, 2] < self.ref_p[k, 2] - 0.15
         fallen = (tilt > FALLEN) | landed | self.scraping | broken | low | (away > LOST) | (astray > ASTRAY)
-        timeout = self.start + self.episode_length_buf >= self.frames - 1
+        # Why each robot fell, for looking into failures.
+        self.why = {"tipped": tilt > FALLEN, "landed early": landed, "scraped": self.scraping.clone(), "broke": broken, "sank": low,
+                    "lost its place": away > LOST, "turned astray": astray > ASTRAY}
+        timeout = self.start + self.episode_length_buf >= self.length[self.lane] - 1
         reward = self._reward(r, truth, fallen, k, away, astray)
+        # A robot whose simulation broke has fallen; what its terms came to doesn't count.
+        reward = torch.where(torch.isfinite(reward), reward, torch.full_like(reward, -50.0 / 3))
         done = fallen | timeout
         extras = {"time_outs": timeout & ~fallen, "log": self._log(r, truth, fallen, done, away)}
         if done.any():
@@ -397,7 +426,7 @@ class Pirouette(Balance):
         jerk = ((self.actions - self.last_actions) ** 2).sum(-1)
         # The hub's acceleration, other than what the plan has it doing: a smooth hub path.
         v = self.qvel[:, 0:2]
-        k0, k1 = torch.clamp(k - 1, min=0), torch.clamp(k + 1, max=self.frames - 1)
+        k0, k1 = torch.maximum(k - 1, self.first_of[k]), self._later(k)
         planned = (self.ref_p[k1, :2] - 2 * self.ref_p[k, :2] + self.ref_p[k0, :2]) * RATE * RATE
         shaking = ((((v - self.last_v) * RATE) - planned) ** 2).sum(-1)
         self.last_v = v.clone()

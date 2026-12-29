@@ -1,0 +1,32 @@
+Over something at an angle, never trained on: 1.0 to 10.7 s of its plan
+learned run 1: put a wheel down early at 6.65 s, furthest from the plan 135 mm
+learned run 3: put a wheel down early at 6.60 s, furthest from the plan 112 mm
+learned run 4: put a wheel down early at 6.51 s, furthest from the plan 86 mm
+learned run 5: put a wheel down early at 6.62 s, furthest from the plan 131 mm
+learned run 6: put a wheel down early at 6.61 s, furthest from the plan 122 mm
+learned run 7: put a wheel down early at 6.58 s, furthest from the plan 118 mm
+learned run 8: put a wheel down early at 6.58 s, furthest from the plan 120 mm
+learned run 9: put a wheel down early at 6.59 s, furthest from the plan 131 mm
+learned run 10: put a wheel down early at 6.58 s, furthest from the plan 122 mm
+learned run 11: put a wheel down early at 7.09 s, furthest from the plan 64 mm
+learned run 12: put a wheel down early at 6.51 s, furthest from the plan 85 mm
+learned run 13: put a wheel down early at 6.70 s, furthest from the plan 155 mm
+learned run 14: put a wheel down early at 6.61 s, furthest from the plan 116 mm
+learned run 15: put a wheel down early at 6.70 s, furthest from the plan 133 mm
+learned run 16: put a wheel down early at 6.72 s, furthest from the plan 147 mm
+learned run 17: put a wheel down early at 6.50 s, furthest from the plan 87 mm
+learned run 18: put a wheel down early at 6.48 s, furthest from the plan 82 mm
+learned run 19: put a wheel down early at 6.67 s, furthest from the plan 119 mm
+learned run 20: put a wheel down early at 6.56 s, furthest from the plan 108 mm
+learned run 21: put a wheel down early at 6.40 s, furthest from the plan 171 mm
+learned run 22: put a wheel down early at 6.53 s, furthest from the plan 91 mm
+learned run 23: put a wheel down early at 6.48 s, furthest from the plan 85 mm
+learned run 26: put a wheel down early at 6.48 s, furthest from the plan 81 mm
+learned run 27: put a wheel down early at 6.50 s, furthest from the plan 79 mm
+learned run 28: put a wheel down early at 6.48 s, furthest from the plan 77 mm
+learned run 29: put a wheel down early at 6.48 s, furthest from the plan 82 mm
+learned run 30: put a wheel down early at 6.52 s, furthest from the plan 91 mm
+learned: got through 3 of 30; furthest from the plan's hub: median 108 mm, worst 171 mm; time 9.70 s; arms at 95% of strength 2.8% of the time, rms 0.29
+rules run 9: too slow, furthest from the plan 409 mm
+rules run 12: too slow, furthest from the plan 379 mm
+rules: got through 28 of 30; furthest from the plan's hub: median 38 mm, worst 409 mm; time 11.73 s; arms at 95% of strength 1.9% of the time, rms 0.26

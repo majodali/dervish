@@ -1,0 +1,9 @@
+sill           6 bad of 676, 12.0 s | Leg can't reach: elbow at its limit x6 | drove 10/10 in 14.1 s
+angle          0 bad of 661, 11.6 s | drove 10/10 in 11.9 s
+platform       0 bad of 964, 24.3 s | drove 10/10 in 25.2 s
+step 50        0 bad of 1043, 17.3 s | drove 10/10 in 19.3 s
+step 100       0 bad of 1043, 18.0 s | drove 7/10 in 20.7 s (fell 2.12, fell 2.00, fell 2.09)
+step 150       0 bad of 1043, 18.9 s | drove 9/10 in 22.5 s (fell 2.10)
+step 197       0 bad of 1043, 20.7 s | drove 9/10 in 23.8 s (fell 2.06)
+step 150 @20   0 bad of 1005, 17.4 s | drove 10/10 in 18.1 s
+bar 100        0 bad of 626, 12.5 s | drove 10/10 in 12.8 s

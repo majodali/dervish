@@ -1,0 +1,9 @@
+sill           0 bad of 678, 10.4 s | drove 10/10 in 13.3 s
+angle          0 bad of 662, 11.7 s | drove 10/10 in 11.9 s
+platform       0 bad of 968, 18.3 s | drove 9/10 in 20.5 s (fell 2.91)
+step 50        0 bad of 1047, 17.4 s | drove 10/10 in 19.4 s
+step 100       0 bad of 1047, 18.0 s | drove 10/10 in 19.8 s
+step 150       0 bad of 1047, 19.0 s | drove 10/10 in 20.1 s
+step 197       0 bad of 1047, 22.8 s | drove 10/10 in 23.6 s
+step 150 @20   0 bad of 1009, 20.1 s | drove 9/10 in 21.0 s (fell 3.09)
+bar 100        0 bad of 625, 11.0 s | drove 10/10 in 11.1 s

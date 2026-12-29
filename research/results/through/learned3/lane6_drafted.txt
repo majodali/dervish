@@ -1,0 +1,5 @@
+Over a 100 mm bar: 1.2 to 11.5 s of its plan
+learned run 1: put a wheel down early at 2.93 s, furthest from the plan 92 mm
+learned run 15: put a wheel down early at 2.95 s, furthest from the plan 68 mm
+learned run 24: lost its place at 4.75 s, furthest from the plan 257 mm
+learned: got through 27 of 30; furthest from the plan's hub: median 45 mm, worst 257 mm; time 10.30 s; arms at 95% of strength 3.0% of the time, rms 0.28

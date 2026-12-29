@@ -1,0 +1,2 @@
+Up and off 50 mm: 1.2 to 16.4 s of its plan
+learned: got through 30 of 30; furthest from the plan's hub: median 39 mm, worst 73 mm; time 15.19 s; arms at 95% of strength 0.7% of the time, rms 0.25

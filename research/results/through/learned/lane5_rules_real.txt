@@ -1,0 +1,13 @@
+Up and off 150 mm at 20°: 1.1 to 19.3 s of its plan
+rules run 3: too slow, furthest from the plan 325 mm
+rules run 7: too slow, furthest from the plan 184 mm
+rules run 10: too slow, furthest from the plan 201 mm
+rules run 13: too slow, furthest from the plan 146 mm
+rules run 15: too slow, furthest from the plan 155 mm
+rules run 16: too slow, furthest from the plan 124 mm
+rules run 18: too slow, furthest from the plan 187 mm
+rules run 24: too slow, furthest from the plan 168 mm
+rules run 26: too slow, furthest from the plan 1906 mm
+rules run 27: too slow, furthest from the plan 192 mm
+rules run 29: too slow, furthest from the plan 160 mm
+rules: got through 19 of 30; furthest from the plan's hub: median 91 mm, worst 1906 mm; time 21.37 s; arms at 95% of strength 2.2% of the time, rms 0.26

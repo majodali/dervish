@@ -20,6 +20,36 @@ export interface StrideSet {
   steps: Stride[];
   /** For stepping over something up to `depth` deep: strides for the three footholds before it and the three after, `run` apart. */
   over: { depth: number; run: number; strides: GaitParams[] };
+  /** If given, single obstacles (boxes, platforms, a lone step) are stepped through rather than pirouetted over. */
+  through?: ThroughParams;
+}
+
+/**
+ * Stepping through: the robot rolls with its wheels spread, and each leg lifts its wheel over the edge as it arrives,
+ * the other two balancing. Turning the robot sets the order and spacing in which the wheels arrive.
+ */
+export interface ThroughParams {
+  /** Distance from the middle of the robot to each wheel, seen from above. */
+  radius: number;
+  /** Turn of the robot from its rolling pose as the first wheel meets the obstacle, and how far it turns for each metre after. */
+  yaw: number;
+  turn: number;
+  /** How far the hub goes while a wheel is in the air. */
+  swing: number;
+  /** Of the extra distance a lifted wheel goes beyond the hub, the share made up by dropping back before lifting. */
+  lag: number;
+  /** Room between the wheel and the obstacle as it lifts and once it lands. */
+  before: number;
+  after: number;
+  /** Distance over which a wheel drops back before lifting, and catches up after landing. */
+  gather: number;
+  /** How far the two wheels down move round, apart, while the third is in the air: 1 puts the line between them through the hub. */
+  spread: number;
+  share: number;
+  /** How far the lifted wheel comes in towards the hub, at the middle of its swing. */
+  tuck: number;
+  /** Height the wheel passes above the obstacle. */
+  clear: number;
 }
 
 /** Blend two objects of numbers with the same structure. */

@@ -1,0 +1,42 @@
+Over a low platform, never trained on: 1.0 to 17.8 s of its plan
+learned run 1: lost its place at 5.07 s, furthest from the plan 213 mm
+learned run 2: lost its place at 8.10 s, furthest from the plan 255 mm
+learned run 3: fell at 15.03 s, furthest from the plan 249 mm
+learned run 4: lost its place at 15.02 s, furthest from the plan 253 mm
+learned run 5: fell at 11.36 s, furthest from the plan 198 mm
+learned run 6: fell at 15.12 s, furthest from the plan 192 mm
+learned run 7: fell at 15.15 s, furthest from the plan 234 mm
+learned run 8: lost its place at 15.20 s, furthest from the plan 255 mm
+learned run 9: fell at 14.99 s, furthest from the plan 215 mm
+learned run 10: fell at 7.70 s, furthest from the plan 106 mm
+learned run 11: fell at 8.02 s, furthest from the plan 115 mm
+learned run 12: lost its place at 15.04 s, furthest from the plan 256 mm
+learned run 13: fell at 15.01 s, furthest from the plan 240 mm
+learned run 14: fell at 7.99 s, furthest from the plan 255 mm
+learned run 15: lost its place at 8.09 s, furthest from the plan 253 mm
+learned run 16: lost its place at 8.09 s, furthest from the plan 252 mm
+learned run 17: lost its place at 15.09 s, furthest from the plan 255 mm
+learned run 18: fell at 15.00 s, furthest from the plan 233 mm
+learned run 19: fell at 7.98 s, furthest from the plan 248 mm
+learned run 20: fell at 8.02 s, furthest from the plan 244 mm
+learned run 21: lost its place at 4.95 s, furthest from the plan 214 mm
+learned run 22: lost its place at 8.10 s, furthest from the plan 252 mm
+learned run 23: fell at 14.98 s, furthest from the plan 208 mm
+learned run 24: fell at 4.92 s, furthest from the plan 163 mm
+learned run 25: fell at 7.74 s, furthest from the plan 85 mm
+learned run 26: fell at 8.04 s, furthest from the plan 246 mm
+learned run 27: fell at 14.98 s, furthest from the plan 218 mm
+learned run 28: lost its place at 15.15 s, furthest from the plan 255 mm
+learned run 29: fell at 14.99 s, furthest from the plan 219 mm
+learned run 30: lost its place at 15.13 s, furthest from the plan 252 mm
+learned: got through 0 of 30; furthest from the plan's hub: median 244 mm, worst 256 mm; time 0.00 s; arms at 95% of strength 5.6% of the time, rms 0.31
+rules run 6: too slow, furthest from the plan 197 mm
+rules run 7: too slow, furthest from the plan 319 mm
+rules run 10: too slow, furthest from the plan 248 mm
+rules run 16: too slow, furthest from the plan 186 mm
+rules run 19: too slow, furthest from the plan 155 mm
+rules run 23: too slow, furthest from the plan 248 mm
+rules run 26: fell at 6.60 s, furthest from the plan 385 mm
+rules run 27: too slow, furthest from the plan 319 mm
+rules run 30: too slow, furthest from the plan 224 mm
+rules: got through 21 of 30; furthest from the plan's hub: median 98 mm, worst 385 mm; time 20.29 s; arms at 95% of strength 1.7% of the time, rms 0.25
