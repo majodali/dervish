@@ -85,3 +85,36 @@ yet.
 
 **To see it:** on the drive page, tick "Learned: balance on two wheels" and "Arms and shin bend (drafted parts)". The second
 box works for the rule-based driver too.
+
+## 2026-12-28: Step 6, the pirouette on the floor
+
+A trained driver now pirouettes on the floor: each leg in turn lifts, swings round and comes down, following the plan at
+its own timing, with realistic sensing, shoves and arms that bend. It does better than the rule-based driver.
+
+**How.** The plan becomes a reference, 120 times a second:
+- where the hub and every joint should be, and which wheels are down;
+- the motor speeds and efforts that would keep them there.
+
+The policy adds corrections, learning the balance itself. The same code feeds training and the browser. Training started
+from scratch and took 50 minutes. With no corrections, the plan alone falls in the first stretch on two wheels.
+
+**Results** (11 s of plan, shoves up to 0.15 m/s, realistic sensing, drafted bending parts unless stated):
+
+| | Learned | Rules (tuned for bending parts) |
+|---|---|---|
+| MuJoCo, 2,048 robots | 100% through | – |
+| Rapier, 30 runs | 30 through, 25 mm from the plan (worst 71), 11.0 s | 23 through, 85 mm (worst 445), 14.1 s |
+| Rapier, perfect sensing | 30 | 30, 12.3 s (0 with default settings) |
+| Rapier, rigid | 30 | 25 |
+| Rapier, shoves up to 0.25 m/s | 28 | 28, with perfect sensing |
+| Unshoved | 17 mm from the plan (worst 23) | – |
+
+**Stiffness and play.** From a quarter of the drafted stiffness to twice it, 99.9–100% get through. Play gives the first
+real limit: 0.5° is fine, but 1° drops it to 95%.
+
+**What it doesn't do yet.** The trained driver follows whatever plan it is given, and its inputs are nothing particular to
+pirouetting. But the planner only knows the pirouette. Other manoeuvres need adding to the planner first:
+- stepping through a single obstacle, or the first and last stair;
+- treads deeper than the arms reach.
+
+**To see it:** on the drive page, tick "Learned: pirouette (its own course)", and "Arms and shin bend" if wanted.

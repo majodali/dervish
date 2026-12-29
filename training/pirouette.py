@@ -1,0 +1,92 @@
+"""Trains a driver to pirouette on the floor, following the plan (dervish/pirouette.py), with PPO from rsl-rl.
+
+  training/.venv/bin/python training/pirouette.py train [--iterations 3000] [--envs 4096] [--resume run.pt] [--rigid]
+  training/.venv/bin/python training/pirouette.py test [policies/pirouette.json] [--sweep] [--rigid]
+
+Writes training/policies/pirouette.json, in the same form as balance.json (see balance.py's export()).
+"""
+import argparse
+import copy
+import math
+import time
+from pathlib import Path
+
+import torch
+
+from balance import CONFIG, export, load_policy
+from dervish.pirouette import Pirouette
+
+HERE = Path(__file__).resolve().parent
+POLICY = HERE / "policies" / "pirouette.json"
+
+
+def test(act, envs=2048, seed=12345, label="", **kw):
+    """Every robot from the start of the plan to its end: how many get there, how close to the plan, how hard the arms work."""
+    env = Pirouette(num_envs=envs, seed=seed, from_start=1.0, **kw)
+    done_once = torch.zeros(envs, dtype=torch.bool, device="cuda")
+    fell = torch.zeros(envs, dtype=torch.bool, device="cuda")
+    worst = torch.zeros(envs, device="cuda")
+    arms = torch.tensor([5 * k + i for k in range(3) for i in (0, 1)], device="cuda")
+    straining, steps, rms = 0.0, 0, 0.0
+    obs = env.get_observations()
+    with torch.inference_mode():
+        for _ in range(env.frames - 1):
+            obs, _, done, extras = env.step(act(obs["policy"]))
+            k = env.frame
+            away = (env.qpos[:, 0:2] - env.ref_p[k, :2]).norm(dim=-1)
+            worst = torch.where(done_once, worst, torch.maximum(worst, away))
+            share = (env.force[:, env.act[arms]] / (env.strength[arms] * env.strong[:, None])).abs()
+            live = ~done_once
+            if live.any():
+                straining += (share[live] >= 0.95).any(-1).float().mean().item()
+                rms += (share[live] ** 2).mean().item()
+                steps += 1
+            fallen = done & ~extras["time_outs"]
+            fell |= fallen & ~done_once
+            done_once |= done
+    ok = (~fell).float().mean().item()
+    print(f"{label}got through {ok * 100:.1f}% of {envs}; furthest from the plan's hub: median {worst.median().item() * 1000:.0f} mm, "
+          f"worst {worst.max().item() * 1000:.0f} mm; arms at 95% of strength {straining / max(steps, 1) * 100:.1f}% of the time, rms {(rms / max(steps, 1)) ** 0.5:.2f} of it")
+    return ok
+
+
+def train(iterations, envs, resume=None, flex=True):
+    from rsl_rl.runners import OnPolicyRunner
+    env = Pirouette(num_envs=envs, seed=int(time.time()) % 100000, flex=flex)
+    log = HERE / "runs" / "pirouette" / time.strftime("%Y-%m-%d_%H-%M-%S")
+    cfg = copy.deepcopy(CONFIG)
+    runner = OnPolicyRunner(env, cfg, str(log), device="cuda")
+    if resume:
+        runner.load(resume)
+    # Each robot already starts at its own moment of the plan.
+    runner.learn(iterations, init_at_random_ep_len=False)
+    runner.save(str(log / "final.pt"))
+    export(runner.alg.get_policy(), POLICY, note="Made by training/pirouette.py; observation and actions as in training/dervish/pirouette.py.")
+    print("wrote", POLICY)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("what", choices=["train", "test"])
+    ap.add_argument("policy", nargs="?", default=str(POLICY))
+    ap.add_argument("--iterations", type=int, default=3000)
+    ap.add_argument("--envs", type=int, default=4096)
+    ap.add_argument("--resume")
+    ap.add_argument("--rigid", action="store_true")
+    ap.add_argument("--sweep", action="store_true")
+    a = ap.parse_args()
+    flex = not a.rigid
+    if a.what == "train":
+        train(a.iterations, a.envs, a.resume, flex)
+    else:
+        act = load_policy(Path(a.policy))
+        drafted = dict(stiff=(1.0, 1.0), play=(0.0, 0.0)) if flex else {}
+        test(act, label="realistic sensing: ", sensing=(1.0, 1.0), delay=(1, 1), flex=flex, **drafted)
+        test(act, label="perfect sensing:   ", sensing=(0.0, 0.0), delay=(0, 0), flex=flex, **drafted)
+        test(act, label="no shoves:         ", sensing=(1.0, 1.0), delay=(1, 1), shove=0.0, flex=flex, **drafted)
+        if flex and a.sweep:
+            for s in (2.0, 0.5, 0.35, 0.25):
+                test(act, envs=1024, label=f"stiffness x{s:<5}:   ", sensing=(1.0, 1.0), delay=(1, 1), stiff=(s, s), play=(0.0, 0.0))
+            for p in (0.25, 0.5, 1.0):
+                r = math.radians(p)
+                test(act, envs=1024, label=f"play {p:<4} deg:     ", sensing=(1.0, 1.0), delay=(1, 1), stiff=(1.0, 1.0), play=(r, r))

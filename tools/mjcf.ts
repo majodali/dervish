@@ -25,6 +25,7 @@ import { GRAVITY } from '../src/core/dynamics';
 import { initCollision } from '../src/core/validate';
 import { balancePose } from '../src/core/learned';
 import { DRAFT_FLEX } from '../src/core/flex';
+import { PIROUETTE, reference } from '../src/core/reference';
 
 // As in physics-sim.ts.
 const TICK = 1 / 960;
@@ -212,4 +213,12 @@ writeFileSync('training/models/robot.json', JSON.stringify({
   // and play, rad; damping as a share of critical.
   flex: { arm: { up: DRAFT_FLEX.arm.up, twist: DRAFT_FLEX.arm.twist }, shin: { up: DRAFT_FLEX.shin.up }, joint: DRAFT_FLEX.joint, guide: DRAFT_FLEX.guide, damping: DRAFT_FLEX.damping },
 }, null, 1));
+// The pirouette on the floor as a trained driver follows it (reference.ts), from a little before the first wheel lifts to
+// a little after the last comes down. Training starts each robot somewhere along it, from the plan's state there.
+if (names.includes('Pirouette on the floor' as never)) {
+  const plan = makePlan(COURSES['Pirouette on the floor'] as never, strides);
+  const r = reference(plan, PIROUETTE[0], PIROUETTE[1]);
+  const round = (x: unknown): unknown => (typeof x === 'number' ? Number(x.toPrecision(7)) : Array.isArray(x) ? x.map(round) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, round(v)])) : x);
+  writeFileSync('training/models/pirouette.json', JSON.stringify(round({ note: 'Made by tools/mjcf.ts from the plan for "Pirouette on the floor"; don\'t edit.', course: 'pirouette-on-the-floor', ...r })));
+}
 console.log(`wrote ${names.length} models to training/models`);

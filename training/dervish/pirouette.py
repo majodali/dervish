@@ -1,0 +1,429 @@
+"""Learning the pirouette on the floor: following the plan for "Pirouette on the floor" (src/core/reference.ts, written to
+training/models/pirouette.json by tools/mjcf.ts) while every leg in turn lifts, swings round and comes down again, thousands
+of robots at once on the GPU.
+
+The plan says where the hub and every joint should be at each moment, and the motor speeds and efforts that would keep them
+there if nothing went wrong. The policy adds corrections, as the rule-based driver does with its own: to the hub's motion
+(the arms of standing legs follow, as in Balance), to each wheel's rolling, steering and shin, and a little to each arm.
+It sees what a real robot would (as Balance), how far each joint is from where the plan has it, where the plan has the hub
+going, how far the hub seems to be from its place, and which wheels the plan has down now and over the next half second.
+
+Each robot starts at some moment of the plan, in the plan's state then, and runs to its end. Rewarded for staying up and level,
+near where the plan has the hub and in the plan's pose; penalised for the hub's acceleration other than the plan's (a smooth
+hub path), for loads that change suddenly, for effort, for jerky actions, and for falling. Every robot differs as in Balance,
+including stiffness and play.
+"""
+import json
+import math
+
+import mujoco
+import mujoco_warp as mjw
+import numpy as np
+import torch
+import warp as wp
+from tensordict import TensorDict
+
+from dervish.balance import (ARM_EFFORT, EFFORT, FALLEN, HUB_SCALE, JERK, LIFTED_ARMS, PLAY, REAL, SCALE, SHOVE_TIME, STIFF,
+                             STRAIN, WANDER, Balance, rotation, wrap)
+from dervish.flex import Springs
+from dervish.robot import MODELS, Robot, load
+
+RATE = 120
+COURSE = "pirouette-on-the-floor"
+# Plan frames ahead that the policy is told which wheels are down at: now, a quarter and half a second on.
+AHEAD = (0, 30, 60)
+# How far from its place the hub may get, m, and its heading, rad, before the run counts as lost.
+LOST, ASTRAY = 0.25, 0.5
+# A wheel the plan has this far up, m, that presses on the floor has come down where it shouldn't.
+UP = 0.03
+
+
+def quat_z(angle):
+    h = angle / 2
+    z = torch.zeros_like(h)
+    return torch.stack([torch.cos(h), z, z, torch.sin(h)], -1)
+
+
+class Pirouette(Balance):
+    """A vectorised environment in rsl-rl's form. Shares Balance's sensing, shoves, contacts, motors and springs."""
+
+    def __init__(self, num_envs=4096, device="cuda", seed=1, shove=0.15, sensing=(0.0, 1.5), delay=(0, 2), randomise=True,
+                 flex=True, stiff=STIFF, play=PLAY, from_start=0.3):
+        self.num_envs, self.device = num_envs, device
+        self.shove_most, self.sensing_range, self.delay_range, self.randomise = shove, sensing, delay, randomise
+        self.stiff_range, self.play_range, self.from_start = stiff, play, from_start
+        self.gen = torch.Generator(device=device).manual_seed(seed)
+        model, meta = load(f"{COURSE}-flex" if flex else COURSE)
+        self.mjm, self.meta = model, meta
+        robot = Robot(model, meta)
+        ref = json.loads((MODELS / "pirouette.json").read_text())
+        n, dev = num_envs, device
+        t = lambda a, dtype=torch.float32: torch.as_tensor(np.asarray(a), dtype=dtype, device=dev)
+        f = ref["frames"]
+        self.frames = len(f)
+        self.ref_p = t([x["p"] for x in f])
+        self.ref_yaw = t([x["yaw"] for x in f])
+        self.ref_joints = t([x["joints"] for x in f])          # T, 3, 4
+        self.ref_speeds = t([x["speeds"] for x in f])          # T, 3, 5
+        self.ref_effort = t([x["effort"] for x in f])          # T, 3, 4
+        self.ref_planted = t([x["planted"] for x in f], torch.bool)
+        self.ref_lift = t([x["lift"] for x in f])
+        self.cfg = {"course": COURSE, "flex": flex, "frames": self.frames}
+        self.dt = 1 / RATE
+        self.ticks = int(round(self.dt / model.opt.timestep))
+        self.max_episode_length = self.frames - 1
+        self.num_actions = 18
+        self.qadr, self.vadr, self.act = (t(x.reshape(-1), torch.long) for x in (robot.qadr, robot.vadr, robot.act))
+        self.on_speed, self.on_position, self.strength, self.ahead = (t(np.tile(x, 3)) for x in (robot.on_speed, robot.on_position, robot.strength, robot.ahead))
+        self.fastest = t(np.tile(robot.fastest, 3))
+        self.radius = meta["wheelRadius"]
+        kin = meta["kinematics"]
+        self.kin = (kin["hipRadius"], kin["thigh"], kin["forearm"])
+        self.mounts = torch.tensor(kin["mounts"], device=dev)
+        self.hub = robot.hub
+        self.hub_scale = HUB_SCALE.to(dev)
+        lut = -np.ones(model.ngeom, dtype=np.int64)
+        for k, g in enumerate(robot.tyres):
+            lut[g] = k
+        # The floor and the 1 mm mat count as ground; anything else touched (walls, stairs) is scraping.
+        self.tyre_of = t(lut, torch.long)
+        self.start_yaw = meta["starts"][COURSE]["body"]["yaw"]
+
+        data = mujoco.MjData(model)
+        mujoco.mj_forward(model, data)
+        self.m = mjw.put_model(model, batch_sizes={"geom_friction": n, "geom_solref": n, "body_mass": n, "body_inertia": n, "actuator_forcerange": n})
+        self.d = mjw.put_data(model, data, nworld=n, nconmax=24, njmax=128, naconmax=n * 16)
+        self.qpos0, self.qvel0 = t(data.qpos), t(data.qvel)
+        tt = wp.to_torch
+        self.qpos, self.qvel, self.ctrl, self.xfrc = tt(self.d.qpos), tt(self.d.qvel), tt(self.d.ctrl), tt(self.d.xfrc_applied)
+        self.friction, self.solref = tt(self.m.geom_friction), tt(self.m.geom_solref)
+        self.mass, self.inertia = tt(self.m.body_mass), tt(self.m.body_inertia)
+        self.forcerange = tt(self.m.actuator_forcerange)
+        self.forcerange0 = self.forcerange[0].clone()
+        self.force = tt(self.d.actuator_force)
+        self.springs = Springs(model, meta, dev, n) if flex else None
+        self.qfrc, self.xpos, self.xmat = tt(self.d.qfrc_applied), tt(self.d.xpos), tt(self.d.xquat)
+        self.mass0, self.inertia0, self.friction0, self.solref0 = (x[0].clone() for x in (self.mass, self.inertia, self.friction, self.solref))
+        self.contact_ids = wp.array(np.arange(n * 16, dtype=np.int32), dtype=int, device=dev)
+        self.forces = wp.zeros(n * 16, dtype=wp.spatial_vector, device=dev)
+        self.cgeom, self.cworld, self.cframe = tt(self.d.contact.geom), tt(self.d.contact.worldid), tt(self.d.contact.frame)
+        self.nacon, self.cforce = tt(self.d.nacon), tt(self.forces)
+        self.reset_mask = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.wp_mask = wp.from_torch(self.reset_mask)
+        self.drive_q = self.qadr.reshape(3, 5)[:, 4]
+
+        z = lambda *s: torch.zeros(*s, device=dev)
+        self.targets = z(n, 15)
+        self.actions, self.last_actions = z(n, 18), z(n, 18)
+        self.episode_length_buf = torch.zeros(n, dtype=torch.long, device=dev)
+        self.start = torch.zeros(n, dtype=torch.long, device=dev)
+        self.pressing, self.last_pressing = z(n, 3), z(n, 3)
+        self.scraping = torch.zeros(n, dtype=torch.bool, device=dev)
+        self.last_v = z(n, 2)
+        self.odometry = z(n, 2)
+        self.sense = {k: z(n) for k in REAL}
+        self.delay = torch.zeros(n, dtype=torch.long, device=dev)
+        self.strong = torch.ones(n, device=dev)
+        self.bias, self.lean = z(n, 3), z(n, 2)
+        self.past = z(3, n, 11)
+        self.history = z(n, 2, 7)
+        self.next_shove, self.shoving, self.shove_force = z(n), torch.zeros(n, dtype=torch.long, device=dev), z(n, 6)
+
+        self._capture()
+        self.reset_where(torch.ones(n, dtype=torch.bool, device=dev))
+        self.obs = self._observe(self._truth())
+
+    # The plan
+    @property
+    def frame(self):
+        return torch.clamp(self.start + self.episode_length_buf, max=self.frames - 1)
+
+    def _plan_qpos(self, k):
+        """MuJoCo's state for frame(s) k, as the plan has it: hub, joints, and velocities."""
+        m = len(k)
+        qpos = self.qpos0.repeat(m, 1)
+        qpos[:, 0:3] = self.ref_p[k]
+        qpos[:, 3:7] = quat_z(self.ref_yaw[k] - self.start_yaw)
+        j = self.ref_joints[k]                                   # m, 3, 4
+        idx = self.qadr.reshape(3, 5)
+        for leg in range(3):
+            qpos[:, idx[leg, :4]] = j[:, leg]
+        qvel = self.qvel0.repeat(m, 1) * 0
+        k1 = torch.clamp(k + 1, max=self.frames - 1)
+        qvel[:, 0:3] = (self.ref_p[k1] - self.ref_p[k]) * RATE
+        qvel[:, 5] = (self.ref_yaw[k1] - self.ref_yaw[k]) * RATE
+        v = self.vadr.reshape(3, 5)
+        s = self.ref_speeds[k]
+        for leg in range(3):
+            qvel[:, v[leg, :4]] = s[:, leg, :4]
+            qvel[:, v[leg, 4]] = s[:, leg, 4] / self.radius
+        return qpos, qvel
+
+    def reset_where(self, done):
+        ids = done.nonzero().squeeze(-1)
+        k = len(ids)
+        if k == 0:
+            return
+        self.reset_mask.copy_(done)
+        mjw.reset_data(self.m, self.d, reset=self.wp_mask)
+        # Somewhere along the plan, or at its start; never in its last two seconds.
+        at = (self._u(k) * (self.frames - 2 * RATE)).long()
+        at = torch.where(self._u(k) < self.from_start, torch.zeros_like(at), at)
+        self.start[ids] = at
+        self.episode_length_buf[ids] = 0
+        qpos, qvel = self._plan_qpos(at)
+        # A little off: tipped, arms out of place, moving a little.
+        tip = self._u(k, 2, lo=-0.02, hi=0.02)
+        h = torch.stack([torch.ones(k, device=self.device), tip[:, 0] / 2, tip[:, 1] / 2, torch.zeros(k, device=self.device)], -1)
+        q = qpos[:, 3:7]
+        w1, x1, y1, z1 = h.unbind(-1)
+        w2, x2, y2, z2 = q.unbind(-1)
+        qpos[:, 3:7] = torch.nn.functional.normalize(torch.stack([
+            w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2, w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2,
+            w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2, w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2], -1), dim=-1)
+        arms = torch.stack([self.qadr[5 * j + i] for j in range(3) for i in (0, 1)])
+        qpos[:, arms] += self._u(k, 6, lo=-0.02, hi=0.02)
+        qvel[:, 0:2] += self._u(k, 2, lo=-0.03, hi=0.03)
+        self.qpos[ids] = qpos
+        self.qvel[ids] = qvel
+        self.ctrl[ids] = 0
+        self.xfrc[ids] = 0
+        self.qfrc[ids] = 0
+        self.targets[ids] = qpos[:, self.qadr]
+        self.actions[ids] = 0
+        self.last_actions[ids] = 0
+        weight = self.meta["totalMass"] * 9.81
+        self.pressing[ids] = torch.where(self.ref_planted[at], weight / 3, 0.0)
+        self.last_pressing[ids] = self.pressing[ids]
+        self.last_v[ids] = qvel[:, 0:2]
+        if self.randomise:
+            self.friction[ids] = self.friction0
+            self.friction[ids, :, 0] = self._u(k, 1, lo=0.6, hi=1.0)
+            self.solref[ids] = self.solref0
+            self.solref[ids, :, 0] = self._u(k, 1, lo=0.003, hi=0.01)
+            m = self._u(k, lo=0.85, hi=1.15)
+            self.mass[ids] = self.mass0
+            self.mass[ids, self.hub] = self.mass0[self.hub] * m
+            self.inertia[ids] = self.inertia0
+            self.inertia[ids, self.hub] = self.inertia0[self.hub] * m[:, None]
+            self.strong[ids] = self._u(k, lo=0.8, hi=1.0)
+            self.forcerange[ids] = self.forcerange0 * self.strong[ids, None, None]
+        lo, hi = self.sensing_range
+        level = self._u(k, lo=lo, hi=hi)
+        for name, v in REAL.items():
+            self.sense[name][ids] = v * level
+        self.delay[ids] = torch.randint(self.delay_range[0], self.delay_range[1] + 1, (k,), generator=self.gen, device=self.device)
+        self.bias[ids] = self._n(k, 3) * self.sense["gyroBias"][ids, None]
+        self.lean[ids] = self._n(k, 2)
+        # Where it thinks it is drifts from where it is, as wheel odometry would: up to about 20 mm at realistic sensing.
+        self.odometry[ids] = self._n(k, 2) * 0.01 * level[:, None]
+        if self.springs is not None:
+            sp = self.springs
+            sp.stiff[ids] = self._u(k, lo=self.stiff_range[0], hi=self.stiff_range[1])
+            sp.joint_play[ids] = self._u(k, lo=self.play_range[0], hi=self.play_range[1])
+            sp.guide_play[ids] = self._u(k, lo=self.play_range[0], hi=self.play_range[1])
+            mjw.kinematics(self.m, self.d)
+            self._update_springs()
+        self.next_shove[ids] = self._u(k, lo=0.5, hi=3.0)
+        self.shoving[ids] = 0
+        self.history[ids] = 0
+        truth = self._truth()
+        for i in range(3):
+            self.past[i, ids] = truth["reading"][ids]
+
+    def _observe(self, truth):
+        n = self.num_envs
+        r = truth["reading"]
+        self.past = torch.roll(self.past, 1, 0)
+        self.past[0] = r
+        late = self.past[self.delay, torch.arange(n, device=self.device)]
+        sn = self.sense
+        ahead = self.delay * self.dt
+        pitch, roll, yaw = late[:, 0], late[:, 1], late[:, 2]
+        wx, wy = late[:, 3], late[:, 4]
+        c, s = torch.cos(yaw), torch.sin(yaw)
+        pitch = pitch + sn["tiltError"] * self.lean[:, 0] + (c * wy - s * wx) * ahead
+        roll = roll + sn["tiltError"] * self.lean[:, 1] + (c * wx + s * wy) * ahead
+        g = sn["gyroNoise"][:, None]
+        tip = late[:, 3:5] + self.bias[:, 0:2] + g * self._n(n, 2)
+        vel = late[:, 5:7] + sn["speedNoise"][:, None] * self._n(n, 2)
+        turning = late[:, 7] + self.bias[:, 2] + sn["gyroNoise"] * self._n(n)
+        touching = (late[:, 8:11] >= sn["touchAt"][:, None]) & (late[:, 8:11] > 1)
+        joints = truth["joints"] + self._n(n, 15) * torch.where(
+            torch.arange(15, device=self.device) % 5 == 2, sn["slideNoise"][:, None], sn["encoderNoise"][:, None])
+        k = self.frame
+        off = joints.reshape(n, 3, 5)[:, :, :4] - self.ref_joints[k]
+        off[:, :, 3] = wrap(off[:, :, 3])
+        body = torch.cat([pitch[:, None], roll[:, None], self._heading(yaw, tip), self._heading(yaw, vel), turning[:, None]], -1)
+        # The plan: which wheels are down now and soon, how it has the hub moving, and how far the hub seems to be from its place.
+        soon = torch.cat([self.ref_planted[torch.clamp(k + a, max=self.frames - 1)].float() for a in AHEAD], -1)
+        k1 = torch.clamp(k + 1, max=self.frames - 1)
+        going = self._heading(yaw, (self.ref_p[k1, :2] - self.ref_p[k, :2]) * RATE)
+        turn = (self.ref_yaw[k1] - self.ref_yaw[k]) * RATE
+        place = self._heading(yaw, self.ref_p[k, :2] - (truth["p"][:, :2] + self.odometry))
+        plan = torch.cat([soon, going, turn[:, None], place], -1)
+        actor = torch.cat([body, self.history.reshape(n, 14), off.reshape(n, 12), touching.float(), self.actions, plan], -1)
+        self.history = torch.cat([body[:, None], self.history[:, :1]], 1)
+        ty = r[:, 2]
+        true = torch.cat([r[:, 0:2], self._heading(ty, r[:, 3:5]), self._heading(ty, r[:, 5:7]), r[:, 7:8], r[:, 8:11] / 100,
+                          self._heading(ty, self.ref_p[k, :2] - truth["p"][:, :2]), wrap(self.ref_yaw[k] - self._yaw(truth))[:, None],
+                          (k.float() / self.frames)[:, None],
+                          self.friction[:, 0:1, 0], self.solref[:, 0:1, 0] * 100, self.mass[:, self.hub:self.hub + 1] / 6,
+                          self.delay[:, None].float(), self.strong[:, None]] + self._lot_flex(), -1)
+        return TensorDict({"policy": actor, "critic": torch.cat([actor, true], -1)}, batch_size=[n])
+
+    def _yaw(self, truth):
+        """The hub's heading as the plan counts it (BodyPose.yaw, not wrapped): the start's plus how far it has turned."""
+        q = self.qpos[:, 3:7]
+        R = rotation(q)
+        return self.start_yaw + torch.atan2(R[:, 1, 0], R[:, 0, 0])
+
+    def commands(self, actions, joints, planted=None):
+        """The plan's speeds, and the policy's corrections: to the hub, which a standing leg's arms follow, and to each leg."""
+        n = actions.shape[0]
+        k = self.frame
+        planted = self.ref_planted[k] if planted is None else planted
+        scale = SCALE.to(self.device).expand(n, 3, 5).clone()
+        scale[:, :, :2] = torch.where(planted[:, :, None], scale[:, :, :2], torch.full_like(scale[:, :, :2], LIFTED_ARMS))
+        a = actions[:, :15].reshape(n, 3, 5) * scale
+        hub = actions[:, 15:18] * self.hub_scale
+        q = joints.reshape(n, 3, 5)
+        hip, thigh, forearm = self.kin
+        A = self.mounts + q[:, :, 0]
+        O = A + q[:, :, 1]
+        roll = O + q[:, :, 3]
+        px = hip * torch.cos(self.mounts) + thigh * torch.cos(A) + forearm * torch.cos(O)
+        py = hip * torch.sin(self.mounts) + thigh * torch.sin(A) + forearm * torch.sin(O)
+        drive = a[:, :, 4]
+        vx = drive * torch.cos(roll) - hub[:, None, 0] + hub[:, None, 2] * py
+        vy = drive * torch.sin(roll) - hub[:, None, 1] - hub[:, None, 2] * px
+        j11, j12 = -thigh * torch.sin(A) - forearm * torch.sin(O), -forearm * torch.sin(O)
+        j21, j22 = thigh * torch.cos(A) + forearm * torch.cos(O), forearm * torch.cos(O)
+        det = j11 * j22 - j12 * j21
+        det = torch.where(det.abs() < 1e-3, torch.full_like(det, 1e-3), det)
+        out = a.clone()
+        out[:, :, 0] = a[:, :, 0] + torch.where(planted, (j22 * vx - j12 * vy) / det, 0.0)
+        out[:, :, 1] = a[:, :, 1] + torch.where(planted, (-j21 * vx + j11 * vy) / det, 0.0)
+        ff = self.ref_speeds[k]
+        out[:, :, :4] += ff[:, :, :4]
+        out[:, :, 4] = (drive + ff[:, :, 4]) / self.radius
+        return torch.clamp(out.reshape(n, 15), -self.fastest, self.fastest)
+
+    def _drive(self, commands):
+        at = self.qpos[:, self.qadr]
+        self.targets = torch.clamp(self.targets + commands * self.mjm.opt.timestep, at - self.ahead, at + self.ahead)
+        # The plan's efforts, as the rule-based driver gives them (steering's is left out, as in Rapier).
+        e = self.ref_effort[self.frame]                       # n, 3, 4: yaw, elbow, slide, drive
+        known = torch.zeros(self.num_envs, 3, 5, device=self.device)
+        known[:, :, 0:3] = e[:, :, 0:3]
+        known[:, :, 4] = e[:, :, 3]
+        self.ctrl[:, self.act] = known.reshape(-1, 15) + self.on_speed * commands + self.on_position * (self.targets - at)
+
+    def step(self, actions):
+        n = self.num_envs
+        self.last_actions = self.actions
+        self.actions = torch.clamp(actions, -3, 3)
+        commands = self.commands(self.actions, self.qpos[:, self.qadr])
+        t = self.episode_length_buf.float() * self.dt
+        start = (t >= self.next_shove) & (self.shoving == 0) & (self.next_shove > 0)
+        if self.shove_most > 0 and start.any():
+            ids = start.nonzero().squeeze(-1)
+            k = len(ids)
+            size = self._u(k, hi=self.shove_most)
+            angle = self._u(k, hi=2 * math.pi)
+            turn = self._u(k, lo=-0.5, hi=0.5)
+            total = self.meta["totalMass"]
+            f = torch.zeros(k, 6, device=self.device)
+            f[:, 0] = size * torch.cos(angle) * total / SHOVE_TIME
+            f[:, 1] = size * torch.sin(angle) * total / SHOVE_TIME
+            f[:, 5] = turn * self.meta["mass"]["hub"] * self.meta["hubRadius"] ** 2 / 2 / SHOVE_TIME
+            self.shove_force[ids] = f
+            self.shoving[ids] = int(round(SHOVE_TIME / self.dt))
+            self.next_shove[ids] = t[ids] + self._u(k, lo=1.5, hi=4.0)
+        pushing = self.shoving > 0
+        self.xfrc[:, self.hub] = torch.where(pushing[:, None], self.shove_force, 0.0)
+        self.shoving = torch.clamp(self.shoving - 1, min=0)
+        pressed = torch.zeros(n, 3, device=self.device)
+        self.scraping = torch.zeros(n, dtype=torch.bool, device=self.device)
+        if self.springs is not None:
+            self._update_springs()
+        for _ in range(self.ticks):
+            self._drive(commands)
+            if self.springs is not None:
+                self.qfrc[:, self.springs.vadr.reshape(-1)] = self.springs.forces(self.qpos, self.qvel).reshape(n, -1)
+            wp.capture_launch(self.graph)
+            pressed += self._press()
+        self.last_pressing = self.pressing
+        self.pressing = pressed / self.ticks
+        self.episode_length_buf += 1
+        keep = math.exp(-self.dt / WANDER)
+        self.lean = keep * self.lean + math.sqrt(1 - keep * keep) * self._n(n, 2)
+
+        truth = self._truth()
+        r = truth["reading"]
+        broken = ~torch.isfinite(self.qpos).all(-1) | ~torch.isfinite(self.qvel).all(-1)
+        r = torch.nan_to_num(r)
+        k = self.frame
+        tilt = torch.maximum(r[:, 0].abs(), r[:, 1].abs())
+        away = (truth["p"][:, :2] - self.ref_p[k, :2]).norm(dim=-1)
+        astray = wrap(self.ref_yaw[k] - self._yaw(truth)).abs()
+        landed = ((self.pressing > 5) & (self.ref_lift[k] > UP)).any(-1)
+        low = truth["p"][:, 2] < self.ref_p[k, 2] - 0.15
+        fallen = (tilt > FALLEN) | landed | self.scraping | broken | low | (away > LOST) | (astray > ASTRAY)
+        timeout = self.start + self.episode_length_buf >= self.frames - 1
+        reward = self._reward(r, truth, fallen, k, away, astray)
+        done = fallen | timeout
+        extras = {"time_outs": timeout & ~fallen, "log": self._log(r, truth, fallen, done, away)}
+        if done.any():
+            self.reset_where(done)
+            truth = self._truth()
+        self.obs = self._observe(truth)
+        return self.obs, reward, done, extras
+
+    def _reward(self, r, truth, fallen, k, away, astray):
+        n = self.num_envs
+        tilt2 = r[:, 0] ** 2 + r[:, 1] ** 2
+        tip2 = r[:, 3] ** 2 + r[:, 4] ** 2
+        off = truth["joints"].reshape(n, 3, 5)[:, :, :4] - self.ref_joints[k]
+        off[:, :, 3] = wrap(off[:, :, 3])
+        stand = torch.tensor([0.2, 0.2, 0.02, 1.0], device=self.device)
+        air = torch.tensor([0.04, 0.04, 0.01, 1.0], device=self.device)
+        joint_scale = torch.where(self.ref_planted[k][:, :, None], stand, air)
+        pose = ((off / joint_scale) ** 2).sum((-1, -2))
+        share = (self.force[:, self.act] / (self.strength * self.strong[:, None])).abs()
+        effort = (share ** 2).sum(-1)
+        arm_effort = (share.reshape(n, 3, 5)[:, :, :2] ** 2).sum((-1, -2))
+        straining = (share >= 0.9).float().sum(-1)
+        jerk = ((self.actions - self.last_actions) ** 2).sum(-1)
+        # The hub's acceleration, other than what the plan has it doing: a smooth hub path.
+        v = self.qvel[:, 0:2]
+        k0, k1 = torch.clamp(k - 1, min=0), torch.clamp(k + 1, max=self.frames - 1)
+        planned = (self.ref_p[k1, :2] - 2 * self.ref_p[k, :2] + self.ref_p[k0, :2]) * RATE * RATE
+        shaking = ((((v - self.last_v) * RATE) - planned) ** 2).sum(-1)
+        self.last_v = v.clone()
+        # Loads handed from wheel to wheel gently.
+        handing = (((self.pressing - self.last_pressing) / 50) ** 2).sum(-1)
+        terms = {
+            "alive": torch.ones(n, device=self.device),
+            "upright": torch.exp(-tilt2 / 0.03 ** 2),
+            "track": 0.5 * torch.exp(-(away / 0.05) ** 2) + 0.25 * torch.exp(-(astray / 0.1) ** 2),
+            "tipping": -0.05 * tip2,
+            "smooth": -0.005 * shaking,
+            "handing": -0.2 * handing,
+            "pose": -0.02 * pose,
+            "effort": -EFFORT * effort,
+            "arm_effort": -ARM_EFFORT * arm_effort,
+            "straining": -STRAIN * straining,
+            "jerk": -JERK * jerk,
+            "fallen": -50.0 * fallen.float(),
+        }
+        self.terms = terms
+        return sum(terms.values()) * (1 / 3)
+
+    def _log(self, r, truth, fallen, done, away):
+        out = {f"/reward/{k}": v.mean() for k, v in self.terms.items()}
+        out["/episode/fallen"] = fallen.float().mean()
+        out["/state/tilt_deg"] = torch.rad2deg(torch.maximum(r[:, 0].abs(), r[:, 1].abs())).mean()
+        out["/state/away_m"] = away.mean()
+        out["/state/frame"] = self.frame.float().mean()
+        return out

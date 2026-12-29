@@ -39,13 +39,13 @@ CONFIG = {
 }
 
 
-def export(actor, path: Path):
+def export(actor, path: Path, note="Made by training/balance.py; observation and actions as in training/dervish/balance.py."):
     """The actor as plain numbers: normalise the observation, then layers with ELU between them."""
     norm = actor.obs_normalizer
     r = lambda t: [float(f"{v:.6g}") for v in t] if isinstance(t[0], float) else [r(x) for x in t]
     layers = [m for m in actor.mlp if isinstance(m, torch.nn.Linear)]
     out = {
-        "note": "Made by training/balance.py; observation and actions as in training/dervish/balance.py.",
+        "note": note,
         "mean": r(norm.mean.tolist()), "std": r((norm.std + norm.eps).tolist()),
         "layers": [{"w": r(l.weight.tolist()), "b": r(l.bias.tolist())} for l in layers],
         "activation": "elu", "scale": SCALE.tolist(), "hubScale": HUB_SCALE.tolist(), "liftedArms": LIFTED_ARMS, "rate": 120,

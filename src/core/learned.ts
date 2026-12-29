@@ -1,12 +1,15 @@
 /**
- * A driver learned in MuJoCo (training/balance.py): it keeps the robot up on two wheels where it stands. It sees what the
- * robot senses (pass Senses through `Sensors`) and gives motor speeds, 120 times a second, exactly as the training did.
+ * Drivers learned in MuJoCo. `LearnedBalancer` (training/balance.py) keeps the robot up on two wheels where it stands;
+ * `LearnedFollower` (training/pirouette.py) follows a plan's `reference`, adding its corrections to the plan's own speeds. Each
+ * sees what the robot senses (pass Senses through `Sensors`) and gives motor speeds, 120 times a second, exactly as the
+ * training did.
  */
 import type { Commands, Driver, Senses } from './driver';
 import type { RobotDesign } from './design';
 import { legPoints, mountAngle, type RobotState } from './kinematics';
 import { wrap } from './math';
 import type { Plan } from './plan';
+import type { Reference } from './reference';
 
 export interface Policy {
   mean: number[];
@@ -47,10 +50,12 @@ const heading = (yaw: number, [x, y]: number[]) => [Math.cos(yaw) * x + Math.sin
  * Motor speeds from the policy's actions. A standing leg's arms move as they must for its wheel to roll as asked while the hub
  * moves as asked, so that wheels and arms don't fight; the policy adds a little to that. As training/dervish/balance.py's commands().
  */
-export function follow(d: RobotDesign, p: Policy, legs: RobotState['legs'], lifted: number, a: number[]): Commands {
+export function follow(d: RobotDesign, p: Policy, legs: RobotState['legs'], lifted: number | boolean[], a: number[]): Commands {
+  /** `lifted`: the leg in the air, or which legs stand. */
+  const stands = (k: number) => (typeof lifted === 'number' ? k !== lifted : lifted[k]);
   const [ahead, left, turn] = p.hubScale.map((s, i) => a[15 + i] * s);
   return legs.map((j, k) => {
-    const [yaw, elbow, slide, steer, drive] = p.scale.map((s, i) => a[5 * k + i] * (k === lifted && i < 2 ? p.liftedArms : s));
+    const [yaw, elbow, slide, steer, drive] = p.scale.map((s, i) => a[5 * k + i] * (!stands(k) && i < 2 ? p.liftedArms : s));
     const m = mountAngle(d, k), A = m + j.yaw, O = A + j.elbow, roll = O + j.steer;
     const px = d.hipRadius * Math.cos(m) + d.thigh * Math.cos(A) + d.forearm * Math.cos(O);
     const py = d.hipRadius * Math.sin(m) + d.thigh * Math.sin(A) + d.forearm * Math.sin(O);
@@ -59,7 +64,7 @@ export function follow(d: RobotDesign, p: Policy, legs: RobotState['legs'], lift
     const [j21, j22] = [d.thigh * Math.cos(A) + d.forearm * Math.cos(O), d.forearm * Math.cos(O)];
     let det = j11 * j22 - j12 * j21;
     if (Math.abs(det) < 1e-3) det = 1e-3;
-    const standing = k !== lifted;
+    const standing = stands(k);
     return {
       yaw: yaw + (standing ? (j22 * vx - j12 * vy) / det : 0), elbow: elbow + (standing ? (-j21 * vx + j11 * vy) / det : 0),
       slide, steer, drive, load: false, effort: { yaw: 0, elbow: 0, slide: 0, drive: 0 },
@@ -92,5 +97,60 @@ export class LearnedBalancer implements Driver {
     const a = run(this.policy, this.observe(senses)).map((v) => Math.max(-3, Math.min(3, v)));
     this.actions = a;
     return follow(this.design, this.policy, senses.legs, this.lifted, a);
+  }
+}
+
+/** Frames of the plan ahead at which the follower is told which wheels are down: now, and a quarter and half a second on. */
+const AHEAD = [0, 30, 60];
+
+/**
+ * Follows a plan's reference (`reference.ts`) from its first frame, at the plan's timing: the plan's speeds and efforts, and the
+ * policy's corrections to them. As training/dervish/pirouette.py.
+ */
+export class LearnedFollower implements Driver {
+  private history: number[][] = [new Array(7).fill(0), new Array(7).fill(0)];
+  private actions = new Array(18).fill(0);
+  /** The frame of the reference it is at. */
+  frame = 0;
+  doing = 'Following the plan';
+
+  constructor(private readonly design: RobotDesign, private readonly policy: Policy, readonly ref: Reference) {}
+
+  get finished() { return this.frame >= this.ref.frames.length - 1; }
+
+  private at(k: number) { return this.ref.frames[Math.min(this.ref.frames.length - 1, k)]; }
+
+  observe(s: Senses): number[] {
+    const { pitch, roll, yaw } = s.body;
+    const body = [pitch, roll, ...heading(yaw, s.tipping), ...heading(yaw, s.velocity), s.velocity[2]];
+    const now = this.at(this.frame), next = this.at(this.frame + 1);
+    const off = s.legs.flatMap((j, k) => {
+      const p = now.joints[k];
+      return [j.yaw - p[0], j.elbow - p[1], j.slide - p[2], wrap(j.steer - p[3])];
+    });
+    const rate = this.ref.rate;
+    const plan = [
+      ...AHEAD.flatMap((a) => this.at(this.frame + a).planted.map(Number)),
+      ...heading(yaw, [(next.p[0] - now.p[0]) * rate, (next.p[1] - now.p[1]) * rate]), (next.yaw - now.yaw) * rate,
+      ...heading(yaw, [now.p[0] - s.body.p[0], now.p[1] - s.body.p[1]]),
+    ];
+    const out = [...body, ...this.history.flat(), ...off, ...s.touching.map(Number), ...this.actions, ...plan];
+    this.history = [body, this.history[0]];
+    return out;
+  }
+
+  act(senses: Senses): Commands {
+    const now = this.at(this.frame);
+    const a = run(this.policy, this.observe(senses)).map((v) => Math.max(-3, Math.min(3, v)));
+    this.actions = a;
+    const out = follow(this.design, this.policy, senses.legs, now.planted, a).map((c, k) => {
+      const [yaw, elbow, slide, steer, drive] = now.speeds[k];
+      const [ey, ee, es, ed] = now.effort[k];
+      return { ...c, yaw: c.yaw + yaw, elbow: c.elbow + elbow, slide: c.slide + slide, steer: c.steer + steer, drive: c.drive + drive,
+        load: now.planted[k], effort: { yaw: ey, elbow: ee, slide: es, drive: ed } };
+    });
+    this.frame++;
+    this.doing = this.finished ? 'Done' : now.planted.every(Boolean) ? 'Following the plan on three wheels' : 'Following the plan on two wheels';
+    return out;
   }
 }

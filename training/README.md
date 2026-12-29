@@ -25,6 +25,10 @@ Run `npm run mjcf` again whenever the design or strides change. Tested with MuJo
 | `dervish/robot.py` | Loads a model, reads joints as `LegJoints` do, and drives the motors with `physics-sim.ts`'s motor law. `MJ_CONE`, `MJ_SOLREF`, `MJ_FRICTION`, `MJ_IMPRATIO`, `MJ_CONDIM`, `MJ_TORSION`, `MJ_TIMESTEP` try other contact settings. With a `-flex` model, it holds the flexing joints too |
 | `dervish/balance.py` | Step 4's task on the GPU: thousands of robots balancing on two wheels, each with its own friction, contact stiffness, hub mass, motor strength, sensing errors and delay, and (unless `flex=False`) stiffness and play, shoved now and then. In rsl-rl's form |
 | `balance.py` | `train` trains it with PPO (logs and checkpoints in `runs/`, not kept) and writes `policies/balance.json`; `test` tries a policy on 2,048 robots, `--sweep` on stiffer and softer parts and more play; `--rigid` for the rigid model |
+| `dervish/pirouette.py` | Step 6's task: following the plan for "Pirouette on the floor" (`src/core/reference.ts`, written to `models/pirouette.json` by `mjcf.ts`), the plan's speeds and efforts plus the policy's corrections, each robot starting somewhere along it |
+| `pirouette.py` | `train` and `test` for it, as `balance.py`; writes `policies/pirouette.json` |
+| `export.py` | Writes a checkpoint's actor as a policy file, to try a run that is still going |
+| `policies/pirouette.json` | The trained follower (68 in, two layers of 128, 18 out), run by `LearnedFollower` in `src/core/learned.ts` |
 | `policies/balance.json` | The trained balancer: a small network (54 in, two layers of 128, 18 out), run in the browser and in Rapier by `src/core/learned.ts` |
 | `stand.py` | Stands the robot for 3 s; `--rapier` compares with `research/stand.ts`; `--flex` with the drafted parts giving, in both |
 | `drive.py` | One drive in MuJoCo by the rule-based driver, through `research/bridge.ts`. `--shove at,angle,size,turn`; `SENSE` etc. passed on |
@@ -153,3 +157,61 @@ bending of the arms, which Rapier leaves out too.
 
 Try it: on the drive page, tick **Learned: balance on two wheels** and **Arms and shin bend (drafted parts)**. The second
 box works for the rules too. In Node: `FLEX=draft npm run research -- balance`, with `STIFF` and `PLAY` (degrees) to vary them.
+
+## Step 6: the pirouette on the floor (28 December 2026)
+
+**The task.** On "Pirouette on the floor", the planner steps over a mat 1 mm thick, so each leg in turn lifts, swings
+round and comes down again: 11 s of the plan, from just before the first wheel lifts to just after the last lands, about
+4.5 s of it on two wheels. The planner's choreography is followed at its own timing.
+
+**The reference** (`src/core/reference.ts`) is the plan, 120 times a second:
+- where the hub and every joint should be, and which wheels are down;
+- the speeds that carry each joint to the next frame, and each standing wheel's rim speed;
+- the efforts the plan says each motor needs.
+
+This is what the rule-based driver works out as it goes, minus its corrections; the policy supplies its own. The same code
+feeds training and the browser.
+
+**What the policy sees and does:**
+- **Sees** what the balancer saw, but with joints measured against the plan's. It also gets which wheels the plan has
+  down now and a quarter and half a second on, how the plan has the hub moving, and how far the hub seems to be from its
+  place. That last figure carries a drifting odometry error.
+- **Does** the same as the balancer, its corrections added to the plan's speeds. The arms of whichever legs the plan has
+  standing follow their wheels.
+
+**Rewards and penalties:**
+- **Rewarded** for staying up and level, near where the plan has the hub (within about 50 mm) and on its heading, and in the
+  plan's pose.
+- **Penalised** for the hub accelerating other than as planned (a smooth hub path), for loads that change suddenly, and for
+  effort, strain, jerky actions and falling.
+
+**Ending a run.** A run ends as a fall if:
+- it tips past about 29°;
+- a wheel the plan has more than 30 mm up touches the floor;
+- any other part touches;
+- the hub gets 250 mm from its place, or 0.5 rad off heading.
+
+**Training.** Each robot starts at some moment of the plan, in the plan's state there, with everything varied as in step 5.
+It learned from scratch: 3,000 iterations, 50 minutes. The course model holds the whole house, which halves the speed.
+With no corrections, the plan alone falls over in the first stretch on two wheels.
+
+**Results** (each robot from the start of the stretch to its end; realistic sensing and shoves up to 0.15 m/s unless stated):
+
+| Test | MuJoCo | Rapier, 30 runs, learned | Rapier, 30 runs, rules |
+|---|---|---|---|
+| Drafted parts | 100% of 2,048; 36 mm from the plan (median; worst 135 mm) | 30 through, 25 mm (worst 71 mm), 11.0 s | 23 through, 85 mm (worst 445 mm), 14.1 s, tuned for bending parts |
+| Drafted parts, perfect sensing | 100% | 30 | 30, 12.3 s tuned; 0 with its default settings |
+| Rigid | 100% | 30; arms at 95% of strength 2.1% of the time | 25 (realistic), 30 (perfect) |
+| Drafted parts, shoves up to 0.25 m/s | | 28 | 28 (perfect sensing, tuned), 13.2 s |
+| Drafted parts, no shoves | 100%; 30 mm (worst 74 mm) | 10 of 10, 17 mm (worst 23 mm) | |
+| 0.25 to 2 times the drafted stiffness | 99.9 to 100% | | |
+| Play of 0.25 / 0.5 / 1° | 99.9% / 99.9% / 94.8% | | |
+
+The learned driver keeps to the plan's timing exactly, so it takes 11.0 s however it is shoved. The rules slow down to
+recover. Its arms are at 95% of strength 0 to 0.3% of the time on the drafted parts, with rms effort 13 to 20%.
+
+**Stiffness and play.** Stepping, it stays reliable from a quarter of the drafted stiffness to twice it. It is the first
+task to show a limit on play: 0.5° is fine, but 1° in the arm bearings and the guide drops it to 95%.
+
+Try it: on the drive page, tick **Learned: pirouette (its own course)**, which switches to that course, and **Arms and shin
+bend (drafted parts)** if wanted. In Node: `npm run research -- pirouette` (see `../research/README.md`).

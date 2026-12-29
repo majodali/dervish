@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { follow, run, type Policy } from '../src/core/learned';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { LearnedFollower, follow, run, type Policy } from '../src/core/learned';
+import { COURSES } from '../src/core/courses';
+import { makePlan } from '../src/core/plan';
+import { PIROUETTE, reference } from '../src/core/reference';
+import { wrap } from '../src/core/math';
+import { initCollision } from '../src/core/validate';
+import type { Reference } from '../src/core/reference';
 import { legPoints, type RobotState } from '../src/core/kinematics';
 import { strides } from '../src/core/stride-set';
 
@@ -41,5 +47,41 @@ describe('learned driver', () => {
     // The lifted leg's arms only do what they are told, and the drive is the rim speed.
     expect(c[0].yaw).toBe(0);
     expect(c[1].drive).toBeCloseTo(0.5, 12);
+  });
+
+  describe('following a plan', () => {
+    let ref: Reference;
+    beforeAll(async () => {
+      await initCollision();
+      ref = reference(makePlan(COURSES['Pirouette on the floor'] as never, strides), PIROUETTE[0], PIROUETTE[1]);
+    });
+
+    it('gives speeds that carry each joint to the next frame', () => {
+      const dt = 1 / ref.rate;
+      for (const k of [0, 250, 500, 750, 1000]) {
+        const [now, next] = [ref.frames[k], ref.frames[k + 1]];
+        now.joints.forEach((j, leg) => j.forEach((v, i) => {
+          const to = next.joints[leg][i];
+          expect(v + now.speeds[leg][i] * dt - (i === 3 ? v + wrap(to - v) : to)).toBeCloseTo(0, 9);
+        }));
+      }
+      // Some wheel is in the air for some of it, and all are down at the ends.
+      expect(ref.frames.some((f) => f.planted.filter(Boolean).length === 2)).toBe(true);
+      expect(ref.frames[0].planted.every(Boolean) && ref.frames[ref.frames.length - 1].planted.every(Boolean)).toBe(true);
+    });
+
+    it('asks for just the plan when the policy adds nothing', () => {
+      const zero: Policy = { ...policy, mean: new Array(68).fill(0), std: new Array(68).fill(1), layers: [{ w: new Array(18).fill(0).map(() => new Array(68).fill(0)), b: new Array(18).fill(0) }] };
+      const f = new LearnedFollower(d, zero, ref);
+      const start = ref.frames[0];
+      const legs = start.joints.map(([yaw, elbow, slide, steer]) => ({ yaw, hip: 0, knee: 0, elbow, slide, steer }));
+      const c = f.act({ body: { p: start.p, yaw: start.yaw, pitch: 0, roll: 0 }, legs, touching: [true, true, true], velocity: [0, 0, 0], tipping: [0, 0] });
+      c.forEach((leg, k) => {
+        const s = start.speeds[k];
+        expect([leg.yaw, leg.elbow, leg.slide, leg.steer, leg.drive]).toEqual(s);
+        expect(leg.effort.slide).toBe(start.effort[k][2]);
+      });
+      expect(f.frame).toBe(1);
+    });
   });
 });
