@@ -1,0 +1,17 @@
+seed 2, try 1: cost 2.2129
+  lack (0 = full margin, >1 = impossible): {"yaw":0.05,"elbow":0,"path":0.09,"path overlap":0,"yaw speed":0,"elbow speed":0,"slide speed":0,"steer speed":0,"arm load":0,"grip":0.15,"light wheel":0,"leverage":0,"gap":0.09}
+  peak joint speeds, deg/step: yaw 413, elbow 269, slide 1517 mm, steer 780
+  quickest step: 2.08 s
+  sway, mm (forward / side / up): mass 62 / 18 / 23, hub 208 / 54 / 0
+  legs, mm: hip radius 50, 222 + 245 + 556 travel (265 to 821); up to 95 above the hub, two-wheel share 0.56
+  VALID: checked at 400 points per step
+  REJECTED: arrived 1 of 4 up the stairs
+seed 2, try 2: cost 2.1482
+  lack (0 = full margin, >1 = impossible): {"yaw":0.06,"elbow":0,"path":0.08,"path overlap":0,"yaw speed":0,"elbow speed":0,"slide speed":0,"steer speed":0,"arm load":0,"grip":0.13,"light wheel":0,"leverage":0,"gap":0.08}
+  peak joint speeds, deg/step: yaw 392, elbow 211, slide 1522 mm, steer 764
+  quickest step: 2.02 s
+  sway, mm (forward / side / up): mass 74 / 25 / 23, hub 225 / 74 / 0
+  legs, mm: hip radius 50, 222 + 245 + 556 travel (265 to 821); up to 95 above the hub, two-wheel share 0.56
+  VALID: checked at 400 points per step
+  REJECTED: arrived 4 of 7 up the stairs
+None of 2 strides could be driven, so nothing was saved

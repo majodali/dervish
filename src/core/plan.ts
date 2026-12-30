@@ -64,6 +64,8 @@ export interface Plan {
   stepping: [number, number][];
   /** The path asked for, with its corners rounded. */
   wanted: Vec2[];
+  /** How each crossing is made, in order. */
+  manoeuvres: ('pirouette' | 'stepping through')[];
 }
 
 /** Distance between samples while rolling, and samples per step while stepping. */
@@ -475,6 +477,20 @@ function stepThrough(d: RobotDesign, c: Crossing, p: ThroughParams, problems: st
     const b = a + p.swing;
     return { a, b, x0, x1, from: levelAt(x0), to: levelAt(x1), zone, before: x0 - base(leg, a)[0], after: x1 - base(leg, b)[0] };
   }));
+  // Only one wheel in the air at a time: where two would be, as on deep stairs, the later waits until the first is down, held
+  // back at its edge meanwhile.
+  const order = swings.flat().sort((p, q) => p.a - q.a);
+  for (let i = 1; i < order.length; i++) {
+    const w = order[i], leg = swings.findIndex((l) => l.includes(w));
+    const down = Math.max(...order.slice(0, i).map((o) => o.b));
+    if (w.a < down) {
+      w.a = down;
+      w.b = down + p.swing;
+      w.before = w.x0 - base(leg, w.a)[0];
+      w.after = w.x1 - base(leg, w.b)[0];
+      order.sort((p2, q) => p2.a - q.a);
+    }
+  }
   for (const leg of swings) for (let i = 1; i < leg.length; i++) {
     if (leg[i].a < leg[i - 1].b + 0.02) problems.push('A wheel would have to lift again before it has landed: the edges are too close together');
   }
@@ -869,11 +885,30 @@ export function planOver(set: StrideSet, height: number, perStep: number, slope 
   return solve(set.design, drafts, world, defaultSettings(), Math.round(perStep / 2), search).poses;
 }
 
+/**
+ * The plan for a course. Where the strides say how to step through stairs (`deep`), the stairs are planned both ways, by
+ * pirouetting and by stepping through every riser, and the quicker that works is kept.
+ */
 export function makePlan(course: Course, set: StrideSet, settings = defaultSettings()): Plan {
+  const pirouetting = planOnce(course, { ...set, throughStairs: false }, settings);
+  if (!set.deep || !pirouetting.manoeuvres.length || !findsStairs(course)) return pirouetting;
+  const stepping = planOnce(course, { ...set, throughStairs: true }, settings);
+  const time = (p: Plan) => (p.problems.length || !p.poses.length ? Infinity : p.poses[p.poses.length - 1].time);
+  return time(stepping) < time(pirouetting) ? stepping : pirouetting;
+}
+
+/** Whether the path goes up or down the stairs. */
+function findsStairs({ stairs, path }: Course): boolean {
+  const middle = topEdge(stairs) / 2;
+  return path.some((p, i) => i > 0 && (path[i - 1][0] >= middle) !== (p[0] >= middle));
+}
+
+/** One plan, each crossing made as the strides say, without trying the other way up stairs. */
+export function planOnce(course: Course, set: StrideSet, settings = defaultSettings()): Plan {
   const d = set.design;
   const problems: string[] = [];
   const path = smoothPath(course.path);
-  const plan: Plan = { poses: [], speeds: [], length: 0, problems, stepping: [], wanted: path };
+  const plan: Plan = { poses: [], speeds: [], length: 0, problems, stepping: [], wanted: path, manoeuvres: [] };
   if (path.length < 2) {
     problems.push('The path is too short');
     return plan;
@@ -895,7 +930,10 @@ export function makePlan(course: Course, set: StrideSet, settings = defaultSetti
   let from = 0;
   let on: Level | undefined;
   for (const c of findCrossings(course, path, set, problems)) {
-    const steps = set.through && !c.hasStairs ? stepThrough(d, c, set.through, problems) : pirouette(d, c, set, problems);
+    const steps = c.hasStairs
+      ? (set.throughStairs && set.deep ? stepThrough(d, c, set.deep, problems) : pirouette(d, c, set, problems))
+      : (set.through ? stepThrough(d, c, set.through, problems) : pirouette(d, c, set, problems));
+    plan.manoeuvres.push((c.hasStairs ? set.throughStairs && set.deep : set.through) ? 'stepping through' : 'pirouette');
     if (c.direction < 0) steps.reverse();
     // Where the path enters and leaves, and how far to the side it is on the way across.
     const local = path.map((p) => toLocal(c, p));

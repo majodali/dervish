@@ -1,0 +1,8 @@
+100 evaluations: 180.33
+200 evaluations: 137.48
+300 evaluations: 120.29
+400 evaluations: 123.52
+500 evaluations: 118.87
+600 evaluations: 124.80
+rolling: cost 116.30 | 72/1369 bad, 72.4 s; 72/1369 bad, 72.2 s; 76/1445 bad, 60.5 s; 76/1445 bad, 58.7 s; 0/1634 bad, 81.9 s; 0/1634 bad, 76.5 s
+{"radius":0.349,"yaw":0.6999,"turn":0,"swing":0.1019,"lag":0.5259,"before":0.0273,"after":0.0154,"gather":0.08,"spread":1.1265,"share":0.9459,"tuck":0.0202,"clear":0.022}

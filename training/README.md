@@ -26,11 +26,13 @@ Run `npm run mjcf` again whenever the design or strides change. Tested with MuJo
 | `dervish/balance.py` | Step 4's task on the GPU: thousands of robots balancing on two wheels, each with its own friction, contact stiffness, hub mass, motor strength, sensing errors and delay, and (unless `flex=False`) stiffness and play, shoved now and then. In rsl-rl's form |
 | `balance.py` | `train` trains it with PPO (logs and checkpoints in `runs/`, not kept) and writes `policies/balance.json`; `test` tries a policy on 2,048 robots, `--sweep` on stiffer and softer parts and more play; `--rigid` for the rigid model |
 | `dervish/pirouette.py` | Step 6's task: following the plan for "Pirouette on the floor" (`src/core/reference.ts`, written to `models/pirouette.json` by `mjcf.ts`), the plan's speeds and efforts plus the policy's corrections, each robot starting somewhere along it |
-| `pirouette.py` | `train` and `test` for it, as `balance.py`; writes `policies/pirouette.json`. With `--yard`, the same on every lane of the yard (`models/yard.xml`, references in `models/yard.json`), each robot in a lane drawn at random (`--weights` to draw some more often, `--lanes` for only some); writes `policies/yard.json`, and `test` gives each lane's score |
+| `pirouette.py` | `train` and `test` for it, as `balance.py`; writes `policies/pirouette.json`. With `--yard`, the same on every lane of the yard (`models/yard.xml`, references in `models/yard.json`), each robot in a lane drawn at random (`--weights` to draw some more often, `--lanes` for only some, `--wide` for the larger network, `--kl` for smaller updates); writes `policies/general.json` (`policies/yard.json` with `--blind`, without the ground's heights), and `test` gives each lane's score |
 | `why_fell.py` | When and why robots fall in one lane of the yard, by the test that ended each run: `why_fell.py <lane> [policy]` |
 | `widen.py` | Gives a checkpoint one more input, weighted zero, so training can carry on after an observation is added |
 | `export.py` | Writes a checkpoint's actor as a policy file, to try a run that is still going |
-| `policies/yard.json` | The trained follower (69 in, two layers of 128, 18 out), run by `LearnedFollower` in `src/core/learned.ts`: the floor pirouette and the yard's eight hand-made lanes |
+| `policies/general.json` | Step 8's follower (96 in, the 69 below plus 27 ground heights; 256-256-128; 18 out), trained from scratch on all 80 lanes of the yard. The drive page uses it on any course that steps, except where `yard.json` knows the lane |
+| `policies/yard.json` | Step 7's follower (69 in, two layers of 128, 18 out), run by `LearnedFollower` in `src/core/learned.ts`: the floor pirouette and the yard's eight hand-made lanes |
+| `results/general.txt` | Each lane's score for `general.json` |
 | `policies/pirouette.json` | Step 6's follower, 68 in: from before the heading error was added, so today's `LearnedFollower` can't run it (it did at commit 8182fe1) |
 | `policies/balance.json` | The trained balancer: a small network (54 in, two layers of 128, 18 out), run in the browser and in Rapier by `src/core/learned.ts` |
 | `stand.py` | Stands the robot for 3 s; `--rapier` compares with `research/stand.ts`; `--flex` with the drafted parts giving, in both |
@@ -259,3 +261,36 @@ The drive page offers the learned driver only on courses it knows.
 
 Try it: on the drive page, tick **Step through single obstacles**, choose a **Training yard** course, then tick **Learned:
 follow the plan**. In Node: `LANE=<n> npm run research -- pirouette`, or `COURSE=<name>` for one it never saw.
+
+## Step 8: stairs and varied courses (30 December 2026)
+
+**The yard** (`src/core/yard.ts`) has 80 lanes in 56 places 6 m apart:
+- the 8 hand-made lanes;
+- 24 random obstacles;
+- 24 random flights of stairs (rise 100 to 200 mm, tread 229 to 330 mm, 2 to 5 risers, walls or not), each climbed up in one
+  lane and down in another, along paths 0.3 m apart.
+
+A random lane is kept only if every pose of its plan is clean. `mjcf.ts` also writes `models/yard-heights.bin`, a 2 cm
+height map of each place.
+
+**Sensing the ground.** The driver senses the ground's height at 9 spots around each wheel (3 by 3, 80 mm apart, in the body's
+frame), from the wheel's bottom, clipped to ±0.3 m, read from the height map. Each run has its own offset (σ 5 mm at realistic
+sensing) and each reading its own noise (3 mm). `LearnedFollower` reads them from the course when its policy takes them.
+
+**Training**, from scratch, with `--wide`:
+- 10,000 iterations at the usual settings;
+- 8,000 with turned platforms and descents drawn twice as often, which stalled at about 69%;
+- 10,000 with `--envs 8192 --kl 0.004`, which took it to 85%.
+
+About 14 hours in all.
+
+**Results** (realistic sensing, shoves, bending parts; details in `docs/progress.md`):
+- MuJoCo: 84.8% of 2,048, made up of hand-made lanes 84.5%, random obstacles 75.7%, up stairs 91.5% and down stairs 85.5%.
+- Rapier, 20 runs each: up the stairs 15 (rules 11), down 5 (rules 15). On courses it never saw: the low platform 13 (rules
+  17), the door sill 3 (17), the angled bar 17 (18).
+
+It generalises, where step 7's driver didn't (0, 30 and 3 of 30 on those three), but it isn't reliable yet. Going down
+stairs and over the sill, it does far better in MuJoCo than in Rapier. Step 7's driver stays in use on its own lanes.
+
+Try it: on the drive page, choose "Up the stairs" or any other course that steps, and tick **Learned: follow the plan**. In
+Node: `COURSE=<name> POLICY=training/policies/general.json npm run research -- pirouette`.

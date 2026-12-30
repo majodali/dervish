@@ -48,7 +48,7 @@ class Pirouette(Balance):
     """A vectorised environment in rsl-rl's form. Shares Balance's sensing, shoves, contacts, motors and springs."""
 
     def __init__(self, num_envs=4096, device="cuda", seed=1, shove=0.15, sensing=(0.0, 1.5), delay=(0, 2), randomise=True,
-                 flex=True, stiff=STIFF, play=PLAY, from_start=0.3, course=COURSE, reference="pirouette.json", lanes=None, weights=None):
+                 flex=True, stiff=STIFF, play=PLAY, from_start=0.3, course=COURSE, reference="pirouette.json", lanes=None, weights=None, see_ground=True):
         self.num_envs, self.device = num_envs, device
         self.shove_most, self.sensing_range, self.delay_range, self.randomise = shove, sensing, delay, randomise
         self.stiff_range, self.play_range, self.from_start = stiff, play, from_start
@@ -79,7 +79,19 @@ class Pirouette(Balance):
         self.ref_effort = t([x["effort"] for x in f])          # T, 3, 4
         self.ref_planted = t([x["planted"] for x in f], torch.bool)
         self.ref_lift = t([x["lift"] for x in f])
-        self.cfg = {"course": course, "reference": reference, "lanes": self.lane_names, "flex": flex, "frames": self.frames}
+        # The ground's height around each wheel (src/core/yard.ts's SPOTS), from the map mjcf.ts made, if the yard has one.
+        hm = ref.get("heights") if see_ground else None
+        self.ground = None
+        if hm:
+            nx, ny = hm["size"]
+            raw = np.fromfile(MODELS / hm["file"], dtype=np.uint16).reshape(hm["places"], nx, ny)
+            self.ground = torch.as_tensor(raw.astype(np.float32) / 1000, device=dev)
+            self.ground_from, self.ground_step, self.ground_seen = hm["from"], hm["step"], hm["seen"]
+            self.spots = t(hm["spots"])                         # 9, 2: ahead, left of each wheel, m
+            self.lane_place = t([every[i]["place"] for i in chosen], torch.long)
+            self.lane_width = ref["laneWidth"]
+            self.wheel_ids = t([mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, f"wheel{leg}") for leg in range(3)], torch.long)
+        self.cfg = {"course": course, "reference": reference, "lanes": self.lane_names, "flex": flex, "frames": self.frames, "sees_ground": hm is not None}
         self.dt = 1 / RATE
         self.ticks = int(round(self.dt / model.opt.timestep))
         self.max_episode_length = max(sizes) - 1
@@ -134,6 +146,7 @@ class Pirouette(Balance):
         self.last_v = z(n, 2)
         self.odometry = z(n, 2)
         self.facing_error = z(n)
+        self.ground_error = z(n)
         self.sense = {k: z(n) for k in REAL}
         self.delay = torch.zeros(n, dtype=torch.long, device=dev)
         self.strong = torch.ones(n, device=dev)
@@ -239,6 +252,9 @@ class Pirouette(Balance):
         self.odometry[ids] = self._n(k, 2) * 0.01 * level[:, None]
         # And which way it thinks it faces, as the gyro's drift and the cameras' fixes leave it: about 0.02 rad.
         self.facing_error[ids] = self._n(k) * 0.02 * level
+        # And how high it thinks the ground is, as cameras would see it: off by about 5 mm, and noisy.
+        self.ground_error[ids] = self._n(k) * 0.005 * level
+        self.ground_noise = self.sense["encoderNoise"] / REAL["encoderNoise"] * 0.003
         if self.springs is not None:
             sp = self.springs
             sp.stiff[ids] = self._u(k, lo=self.stiff_range[0], hi=self.stiff_range[1])
@@ -286,7 +302,8 @@ class Pirouette(Balance):
         place = self._heading(yaw, self.ref_p[k, :2] - (truth["p"][:, :2] + self.odometry))
         facing = wrap(self.ref_yaw[k] - self._yaw(truth) - self.facing_error)
         plan = torch.cat([soon, going, turn[:, None], place, facing[:, None]], -1)
-        actor = torch.cat([body, self.history.reshape(n, 14), off.reshape(n, 12), touching.float(), self.actions, plan], -1)
+        actor = torch.cat([body, self.history.reshape(n, 14), off.reshape(n, 12), touching.float(), self.actions, plan]
+                          + ([self._seen_ground(r[:, 2])] if self.ground is not None else []), -1)
         self.history = torch.cat([body[:, None], self.history[:, :1]], 1)
         ty = r[:, 2]
         true = torch.cat([r[:, 0:2], self._heading(ty, r[:, 3:5]), self._heading(ty, r[:, 5:7]), r[:, 7:8], r[:, 8:11] / 100,
@@ -295,6 +312,26 @@ class Pirouette(Balance):
                           self.friction[:, 0:1, 0], self.solref[:, 0:1, 0] * 100, self.mass[:, self.hub:self.hub + 1] / 6,
                           self.delay[:, None].float(), self.strong[:, None]] + self._lot_flex(), -1)
         return TensorDict({"policy": actor, "critic": torch.cat([actor, true], -1)}, batch_size=[n])
+
+    def _seen_ground(self, yaw):
+        """The ground's height at SPOTS around each wheel, turned with the body, above the wheel's bottom: n, 27."""
+        n = self.num_envs
+        w = self.xpos[:, self.wheel_ids]                     # n, 3, 3: wheel centres
+        c, s = torch.cos(yaw)[:, None, None], torch.sin(yaw)[:, None, None]
+        sx, sy = self.spots[:, 0], self.spots[:, 1]
+        place = self.lane_place[self.lane]
+        x = w[:, :, 0:1] + c * sx - s * sy
+        y = w[:, :, 1:2] - (place * self.lane_width)[:, None, None] + s * sx + c * sy
+        g = self.ground
+        fi = ((x - self.ground_from[0]) / self.ground_step).clamp(0, g.shape[1] - 1.001)
+        fj = ((y - self.ground_from[1]) / self.ground_step).clamp(0, g.shape[2] - 1.001)
+        i0, j0 = fi.floor().long(), fj.floor().long()
+        u, v = fi - i0, fj - j0
+        p = place[:, None, None].expand_as(i0)
+        h = (g[p, i0, j0] * (1 - u) * (1 - v) + g[p, i0 + 1, j0] * u * (1 - v) + g[p, i0, j0 + 1] * (1 - u) * v + g[p, i0 + 1, j0 + 1] * u * v)
+        bottom = w[:, :, 2:3] - self.radius
+        seen = h - bottom + self.ground_error[:, None, None] + self.ground_noise[:, None, None] * self._n(n, 3, 9)
+        return seen.clamp(-self.ground_seen, self.ground_seen).reshape(n, 27)
 
     def _yaw(self, truth):
         """The hub's heading as the plan counts it (BodyPose.yaw, not wrapped): the start's plus how far it has turned."""

@@ -81,7 +81,17 @@ Seven are done (29 December 2026); results in `training/README.md`.
    driver gets 96.8% in MuJoCo and 27 to 30 of 30 per course in Rapier, but it doesn't yet handle obstacles it never saw.
 
 The trained driver follows whatever plan it is given; the manoeuvre is the planner's choice, not the driver's. It sees the
-plan's joints, wheel contacts, hub path and heading, nothing particular to any manoeuvre. Still to come:
-- **Generalising** to obstacles it never trained on: training from scratch on varied courses.
-- **Stepping through the first and last stair**, with the planner choosing the manoeuvre (step 8).
-- **Treads deeper than the arms reach.**
+plan's joints, wheel contacts, hub path and heading, and, since step 8, the ground's height around each wheel. Nothing in
+it is particular to any manoeuvre.
+
+8. Stairs and varied courses. Done:
+   - The pirouette already lifts each wheel as it arrives at the first and last riser.
+   - The planner keeps the quicker of pirouetting and stepping through.
+   - Deep treads are pirouetted with two or more footholds each, apart from a gap at 356 to 406 mm.
+   - A driver trained from scratch on 80 varied lanes, sensing the ground, gets 84.8% in MuJoCo and generalises to courses it
+     never saw. In Rapier it beats the rules going up stairs, but trails them going down and over the sill.
+
+Still to come:
+- **A reliable general driver**: closing the gap between MuJoCo and Rapier.
+- **A reward for time**, once the driver is reliable. It needs the driver to set its own pace, a new action.
+- **A trained planner** (step 9).

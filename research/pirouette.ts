@@ -27,7 +27,7 @@ import { strides } from '../src/core/stride-set';
 import { initCollision } from '../src/core/validate';
 import { wrap } from '../src/core/math';
 import { LANES, settleYard, yardPlan } from '../src/core/yard';
-import type { Course } from '../src/core/course';
+import { makeCourse, type Course } from '../src/core/course';
 
 await initCollision();
 const who = (process.env.WHO ?? (process.env.RULES === '0' ? 'learned' : 'both')) as 'learned' | 'rules' | 'both';
@@ -84,7 +84,7 @@ interface Outcome { ok: boolean; why: string; far: number; time: number; strain:
 function drive(run: number, who: 'learned' | 'rules'): Outcome {
   const sim = new PhysicsSim(d, course, start, settings.motors, undefined, undefined, flex);
   const eyes = new Sensors(who === 'learned' ? learnedSensing : rulesSensing, seed * 1000 + run);
-  const learned = who === 'learned' ? new LearnedFollower(d, policy, ref) : null;
+  const learned = who === 'learned' ? new LearnedFollower(d, policy, ref, makeCourse(course as Course).heightAt) : null;
   const rules = who === 'rules' ? new PlanDriver(d, settings, plan, true) : null;
   if (rules) {
     if (process.env.STEADY) rules.steady = Number(process.env.STEADY);

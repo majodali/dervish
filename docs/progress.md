@@ -240,3 +240,118 @@ heading input, weighted zero, so it acts exactly as before. The drive page offer
 **To see it:** on the drive page, tick "Step through single obstacles" and choose a "Training yard" course. Then tick
 "Learned: follow the plan" (and "Arms and shin bend" if wanted). The rule-based driver steps through any single obstacle when
 the first box is ticked.
+
+## 2026-12-30: Step 8, stairs, the planner's choice of manoeuvre, and a driver trained on varied courses
+
+**The planner on stairs.** The plan said to step through the first and last stair and pirouette in between. I found that the
+pirouette already does what that was for. Each pirouette step moves one wheel from foothold m to m+3, so the first three
+steps put the wheels onto treads 1, 2 and 3 one at a time, each lifted as it arrives at its riser, with the other two
+balancing. The last three do the same at the top. Stepping through the first stair instead would need all three wheels on
+tread 1 at once, which doesn't fit on a normal tread. Stepping through every riser needs three times the lifts. It can't plan
+at all on treads up to 330 mm, and on deeper ones it is slow.
+
+Times for planned crossings of 4 risers (`research/results/deep/stair-ways.txt`, up and down the same):
+
+| Tread | Pirouette | Stepping through |
+|---|---|---|
+| 229 to 330 mm | 29 to 30 s | can't plan |
+| 400 mm | can't plan | 171 s |
+| 500 mm | 43 s | 170 s |
+| 600 mm | 44 s | 97 s |
+| 800 mm | 55 s | 77 s |
+| 1,000 mm | 69 s | 115 s |
+| 1,200 mm | 71 s | 119 s |
+
+**Treads deeper than the arms reach.** The pirouette copes by putting two or more footholds on each tread. With weight and
+gentle nudges in Rapier, the rules drove 6 of 6 up and 6 of 6 down at 500, 600, 800 and 1,000 mm (`treads.txt`), at
+close to the planned time.
+
+I tuned stepping through stairs for deep treads (`npm run tune-through -- --courses=deep`, 400, 600 and 1,000 mm, up and
+down; `results/deep/tuning` and `refined`). The best settings were still slower than the pirouette at every depth from 700 to
+1,500 mm (98 to 179 s against 56 to 85 s). So:
+- the planner can be given stepping-through settings for stairs (`deep` in the stride set). It then plans both ways and
+  keeps the quicker one that works (`makePlan`; `planOnce` plans one way);
+- by default it isn't given any, so stairs are pirouetted.
+
+**One gap remains: treads of 356 to 406 mm.** One foothold per tread puts the next foothold beyond 356 mm, which is out of
+reach. Two per tread are shorter than 203 mm, the shortest stride we have. I tuned strides for 178 to 190 mm footholds, at full
+and half rise (`results/deep/steps`). With them, 400 mm treads drove 12 of 12. But 360 to 390 mm treads mostly fell (3 of 24 at
+best), so none is in use. Such treads are rare in homes; filling the gap needs a different manoeuvre for these depths.
+
+**Planner fixes:**
+- When stepping through, only one wheel is ever in the air. If a wheel reaches its edge while another is still up, it waits.
+  Before, deep treads lifted two at once.
+- The plan lists how it crosses each obstacle (`manoeuvres`), and the drive page shows it under "Crossing by".
+
+**The driver.** As agreed, I trained a new driver from scratch on varied courses, with a larger network and sensing the ground.
+
+- **The yard** now has 80 lanes in 56 places, 6 m apart:
+  - the 8 hand-made lanes;
+  - 24 random obstacles (platforms and bars, turned and approached off square);
+  - 24 random flights (rise 100 to 200 mm, tread 229 to 330 mm, 2 to 5 risers, 0.8 to 1.2 m wide, walls or not), each
+    climbed up in one lane and down in another.
+
+  A lane is kept only if its plan is clean in every pose. The first yard let in 15 lanes whose plans had small faults, such
+  as a shin touching a stair rail.
+- **Sensing the ground.** The driver senses the ground's height at 9 spots around each wheel (a 3 by 3 grid 80 mm apart, in
+  the body's frame), measured from the wheel's bottom and clipped to ±0.3 m. That is 27 more inputs, 96 in all. In MuJoCo,
+  the heights come from a 2 cm height map of the yard. Each run has its own offset (σ 5 mm) and each reading its own noise
+  (3 mm). In the browser and Rapier, they come from the course itself.
+- **The network** is actor 256-256-128 and critic 512-256-128. The step 7 driver had two layers of 128.
+- **Training:**
+  - 10,000 iterations at the usual settings;
+  - 8,000 with turned platforms and descents drawn twice as often. That stalled at about 69%, trading lanes against each
+    other: the hand-made lanes swung from 85% to 65% and back;
+  - 10,000 more with twice as many robots (8,192) and smaller updates (PPO's desired KL 0.004 instead of 0.01). That took it
+    from 69% to 85%.
+
+  The whole run took about 14 hours on the RTX 3090.
+
+**Results in MuJoCo** (`training/results/general.txt`; realistic sensing, shoves up to 0.15 m/s, bending parts):
+- overall 84.8% of 2,048 runs (85.5% with perfect sensing, 86.9% unshoved);
+- by group: hand-made lanes 84.5%, random obstacles 75.7%, up stairs 91.5%, down stairs 85.5%;
+- 45 of 80 lanes at 90% or more. The worst are a 186 mm platform turned 27° (4%), two turned bars (6 and 15%) and the 197 mm
+  platform (32%).
+
+**Results in Rapier, against the rules** (20 runs each, same shoves; the rules with perfect senses):
+
+| Course | New driver | Rules |
+|---|---|---|
+| Up the stairs | 15 | 11 |
+| Down the stairs | 5 | 15 |
+| Over a low platform (unseen) | 13 | 17 |
+| Over a door sill (unseen) | 3 | 17 |
+| Over something at an angle (unseen) | 17 | 18 |
+
+On the step 7 lanes it gets 17 to 20 of 20, except the 197 mm platform at 1. The step 7 driver got 27 to 30 of 30 there.
+
+**What that means:**
+- It does generalise. On the three unseen courses the step 7 driver got 0, 30 and 3 of 30. This one gets 13, 3 and 17 of 20,
+  and between checkpoints the sill swung from 3 to 9 of 10.
+- It isn't reliable yet. It beats the rules going up stairs. It is well behind them going down stairs and on the sill, both of
+  which pass far more often in MuJoCo than in Rapier.
+- In Rapier it still pulls hard: an arm at 95% of its strength 7 to 21% of the time, against 1 to 3% for the rules (in MuJoCo, 1.7%).
+
+So the step 7 driver stays in charge of its eight lanes. The new one (`training/policies/general.json`) drives everything else
+that steps.
+
+**The time reward** is still deferred. It would need the driver to set its own pace along the plan, which is a new action,
+and the driver should be reliable first.
+
+**What next for the driver** (my suggestions):
+1. Close the gap between MuJoCo and Rapier on going down stairs and the sill. Find out with `why_fell.py` and a Rapier
+   trace where they part.
+2. More random lanes, so it can't learn them by heart.
+3. Then train longer at the gentler settings; it was still improving slowly.
+
+**Other changes:**
+- `pirouette.py train --yard` writes `policies/general.json`; `--blind` (without ground heights) writes `yard.json`.
+- `--kl` sets PPO's desired KL.
+- `export.py` reads the layer sizes from the checkpoint.
+- `research/yard-check.ts` lists the yard's lanes whose plans have faults.
+- Three new tests: stepping through deep stairs keeps two wheels down; the planner keeps the quicker way and pirouettes up
+  ordinary stairs; the driver senses the ground. 131 tests pass.
+
+**To see it:** on the drive page, choose any course that steps, such as "Up the stairs", and tick "Learned: follow the plan".
+The step 7 driver takes the training-yard lanes it knows (with "Step through single obstacles" ticked) and the floor
+pirouette.

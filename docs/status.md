@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 29 December 2026. Start here.
+Updated 30 December 2026. Start here.
 
 ## Decided
 
@@ -21,7 +21,7 @@ Updated 29 December 2026. Start here.
 
 ## Working
 
-- Planning and driving with weight, up and down stairs and over obstacles. All 128 tests pass.
+- Planning and driving with weight, up and down stairs and over obstacles. All 131 tests pass.
 - Shoved drives on the usual stairs: 372 of 390 arrive (187 of 195 up, 185 of 195 down), with the stride `now3`, in use since 19 December.
 - Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
 
@@ -223,9 +223,17 @@ Scores from before the balancer was fixed, when the order of drives changed the 
    shin that bend: 100% in MuJoCo and 30 of 30 in Rapier, against 23 of 30 for the rules. It tolerates far less stiffness
    than the rules; 1° of play is the first limit found. The planner now steps through single obstacles (one leg lifted at a
    time, the formation turning so the wheels arrive one by one), faster than the pirouette. The driver follows it on the eight
-   courses it trained on (96.8% in MuJoCo), but not yet on obstacles it never saw. Next (step 8): the full stairs, stepping
-   through the first and last stair, the planner choosing the manoeuvre, a reward for time, and a driver trained from scratch
-   on varied courses. Treads deeper than the arms reach come after.
+   courses it trained on (96.8% in MuJoCo), but not yet on obstacles it never saw.
+
+   Step 8 is done:
+   - On stairs, the pirouette already lifts each wheel as it arrives at the first and last riser. Stepping through every
+     riser is slower or impossible.
+   - The planner keeps the quicker way that works.
+   - Treads deeper than the arms reach are pirouetted with two or more footholds each, apart from a gap at 356 to 406 mm.
+   - A driver trained from scratch on 80 varied lanes, sensing the ground near its wheels, gets 84.8% in MuJoCo. It
+     generalises to courses it never saw, but in Rapier it still trails the rules going down stairs and over the sill.
+
+   Next (step 9): a trained planner. Before that, it may be worth making the new driver reliable in Rapier.
 2. **Make the structure stiffer, aimed at twisting:** closed, wide arm sections and preloaded bearings that resist tilt, set
    far apart. Then share the stiffness out over arms, bearings, guide, shin and the shin's drive.
 3. **Try telescoping shins in the simulation** before building, so the shin type is settled before the rig.

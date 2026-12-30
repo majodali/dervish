@@ -1,0 +1,17 @@
+seed 1, try 1: cost 2.2809
+  lack (0 = full margin, >1 = impossible): {"yaw":0.01,"elbow":0.02,"path":0.06,"path overlap":0,"yaw speed":0,"elbow speed":0,"slide speed":0,"steer speed":0,"arm load":0,"grip":0.17,"light wheel":0,"leverage":0,"gap":0.25}
+  peak joint speeds, deg/step: yaw 395, elbow 284, slide 1595 mm, steer 1075
+  quickest step: 2.09 s
+  sway, mm (forward / side / up): mass 83 / 24 / 25, hub 237 / 76 / 0
+  legs, mm: hip radius 50, 222 + 245 + 556 travel (265 to 821); up to 95 above the hub, two-wheel share 0.56
+  NOT VALID: 0.3% of the climb is impossible; step 0.005: Leg A misses its path by under 1 mm: slide at its 821 mm limit
+  REJECTED: arrived 0 of 3 up the stairs
+seed 1, try 2: cost 2.2757
+  lack (0 = full margin, >1 = impossible): {"yaw":0.08,"elbow":0,"path":0.04,"path overlap":0,"yaw speed":0,"elbow speed":0,"slide speed":0,"steer speed":0,"arm load":0,"grip":0.15,"light wheel":0,"leverage":0,"gap":0.22}
+  peak joint speeds, deg/step: yaw 401, elbow 241, slide 1610 mm, steer 958
+  quickest step: 2.10 s
+  sway, mm (forward / side / up): mass 84 / 36 / 25, hub 240 / 68 / 0
+  legs, mm: hip radius 50, 222 + 245 + 556 travel (265 to 821); up to 95 above the hub, two-wheel share 0.56
+  VALID: checked at 400 points per step
+  REJECTED: arrived 0 of 3 up the stairs
+None of 2 strides could be driven, so nothing was saved

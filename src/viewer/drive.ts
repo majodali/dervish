@@ -22,6 +22,7 @@ import { DRAFT_FLEX } from '../core/flex';
 import type { RobotState } from '../core/kinematics';
 import trained from '../../training/policies/balance.json';
 import following from '../../training/policies/yard.json';
+import general from '../../training/policies/general.json';
 import { BAD_COLOUR, LEG_COLOURS, SceneView } from './scene';
 
 await initCollision();
@@ -125,7 +126,7 @@ function restart() {
       const start = planAt(plan, sAt(plan, from)).state;
       sim = new PhysicsSim(design, reality(), start, settings.motors, undefined, undefined, options.flex ? DRAFT_FLEX : undefined);
       const ref = reference(plan, from, to);
-      learned = { driver: new LearnedFollower(design, following as unknown as Policy, ref), eyes: new Sensors(REALISTIC, Math.floor(Math.random() * 1e6)), home: start.body.p };
+      learned = { driver: new LearnedFollower(design, (known() ? following : general) as unknown as Policy, ref, makeCourse(reality()).heightAt), eyes: new Sensors(REALISTIC, Math.floor(Math.random() * 1e6)), home: start.body.p };
     } else if (options.learned && options.weight) {
       const start = balanceStart();
       sim = new PhysicsSim(design, reality(), start, settings.motors, undefined, undefined, options.flex ? DRAFT_FLEX : undefined);
@@ -155,9 +156,12 @@ const fallen = () => sim instanceof PhysicsSim && sim.fallen;
 /** Whether the learned driver knows this course as it stands: the floor pirouette, or a training-yard lane stepped through,
  *  unchanged. It hasn't learned to generalise to other obstacles yet (docs/progress.md, step 7). */
 const same = (a: Course, b: Course) => JSON.stringify(a) === JSON.stringify(b);
-const learnable = () => plan !== null && plan.stepping.length > 0 && (options.through
+// The step 7 driver (yard.json) knows its eight lanes by heart and drives them best. Anywhere else that the plan steps, the
+// step 8 driver (general.json), which senses the ground near its wheels and was trained on random courses, takes over.
+const known = () => plan !== null && plan.stepping.length > 0 && (options.through
   ? YARD.some((y) => same(course, y.course))
   : options.course === 'Pirouette on the floor' && same(course, PLACES[options.course]));
+const learnable = () => plan !== null && plan.stepping.length > 0;
 
 function push() {
   if (!sim || !driver || driver.finished || fallen()) return;
@@ -268,7 +272,7 @@ function buildPanel() {
   driving.add(options, 'weight').name('Weight and momentum').onChange(restart);
   driving.add(options, 'through').name('Step through single obstacles').onChange(replan);
   driving.add(options, 'learned').name('Learned: balance on two wheels').onChange(restart);
-  driving.add(options, 'pirouette').name('Learned: follow the plan (floor pirouette, training-yard lanes)').onChange((on: boolean) => {
+  driving.add(options, 'pirouette').name('Learned: follow the plan').onChange((on: boolean) => {
     if (on && !learnable()) {
       options.course = options.through ? YARD[2].name : 'Pirouette on the floor';
       Object.assign(course, structuredClone(PLACES[options.course]));
@@ -436,6 +440,7 @@ function renderStatus() {
   const rows: [string, string][] = [
     ['Doing', learned?.driver instanceof LearnedFollower ? `${learned.driver.doing}, as it learned to, sensing as a real robot would`
       : learned ? 'Balancing on two wheels, as it learned to, sensing as a real robot would' : driver.doing],
+    ...(plan?.manoeuvres?.length ? [['Crossing by', plan.manoeuvres.join(', then ')] as [string, string]] : []),
     ['Speed', `${Math.hypot(vx, vy).toFixed(2)} m/s`],
     learned?.driver instanceof LearnedFollower ? ['Off the plan', mm(offPlan(learned.driver, sim.state.body.p))]
       : learned ? ['From where it started', mm(Math.hypot(learned.home[0] - sim.state.body.p[0], learned.home[1] - sim.state.body.p[1]))]

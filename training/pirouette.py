@@ -4,7 +4,7 @@
   training/.venv/bin/python training/pirouette.py train [--yard [--weights 1,1,...]] [--iterations 3000] [--envs 4096] [--resume run.pt] [--rigid]
   training/.venv/bin/python training/pirouette.py test [--yard] [policy.json] [--sweep] [--rigid] [--lanes 0,2]
 
-Writes training/policies/pirouette.json, or yard.json with --yard, in the same form as balance.json (see balance.py's export()).
+Writes training/policies/pirouette.json, or with --yard general.json (yard.json with --blind, for the step 7 driver), in the same form as balance.json (see balance.py's export()).
 """
 import argparse
 import copy
@@ -58,11 +58,19 @@ def test(act, envs=2048, seed=12345, label="", **kw):
     return ok
 
 
-def train(iterations, envs, resume=None, flex=True, where=None, policy=POLICY):
+# A larger network for the yard's many courses: the actor and critic's hidden layers.
+WIDE = {"actor": [256, 256, 128], "critic": [512, 256, 128]}
+
+
+def train(iterations, envs, resume=None, flex=True, where=None, policy=POLICY, wide=False, kl=None):
     from rsl_rl.runners import OnPolicyRunner
     env = Pirouette(num_envs=envs, seed=int(time.time()) % 100000, flex=flex, **(where or {}))
     log = HERE / "runs" / ("yard" if where else "pirouette") / time.strftime("%Y-%m-%d_%H-%M-%S")
     cfg = copy.deepcopy(CONFIG)
+    if wide:
+        cfg["actor"]["hidden_dims"], cfg["critic"]["hidden_dims"] = WIDE["actor"], WIDE["critic"]
+    if kl:
+        cfg["algorithm"]["desired_kl"] = kl
     runner = OnPolicyRunner(env, cfg, str(log), device="cuda")
     if resume:
         # A checkpoint widened by widen.py has no optimizer state: start that afresh.
@@ -86,17 +94,22 @@ if __name__ == "__main__":
     ap.add_argument("--envs", type=int, default=4096)
     ap.add_argument("--resume")
     ap.add_argument("--rigid", action="store_true")
+    ap.add_argument("--wide", action="store_true", help="the larger network (WIDE)")
+    ap.add_argument("--kl", type=float, help="smaller steps for each update (PPO's desired KL, 0.01 by default)")
+    ap.add_argument("--blind", action="store_true", help="without the ground's height, for policies made before it")
     ap.add_argument("--sweep", action="store_true")
     a = ap.parse_args()
     flex = not a.rigid
     where = dict(YARD) if a.yard else {}
+    if a.blind:
+        where["see_ground"] = False
     if a.lanes:
         where["lanes"] = [int(x) for x in a.lanes.split(",")]
-    policy = Path(a.policy) if a.policy else HERE / "policies" / ("yard.json" if a.yard else "pirouette.json")
+    policy = Path(a.policy) if a.policy else HERE / "policies" / (("yard.json" if a.blind else "general.json") if a.yard else "pirouette.json")
     if a.what == "train":
         if a.weights:
             where["weights"] = [float(x) for x in a.weights.split(",")]
-        train(a.iterations, a.envs, a.resume, flex, where, policy)
+        train(a.iterations, a.envs, a.resume, flex, where, policy, a.wide, a.kl)
     else:
         act = load_policy(policy)
         drafted = dict(stiff=(1.0, 1.0), play=(0.0, 0.0), **where) if flex else dict(where)

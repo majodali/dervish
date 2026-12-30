@@ -19,7 +19,10 @@ Run one from the repo root with `npm run research -- <name> <arguments>`.
 | `judge-over` | Does a step-over motion plan cleanly on the test courses? | a tuned `.json` |
 | `duty` | How hard does each motor work on a clean drive? | course name; set `SET` to a stride set such as `src/core/strides.json` |
 | `margin` | How tight are the gaps, and how do they shrink after a shove? | a stride set |
-| `treads` | Does it get up and down stairs of every tread depth, with weight? Run it after any change to the planner or driver | drives each way, tread depths in metres (both optional); `SEED` gives other nudges |
+| `treads` | Does it get up and down stairs of every tread depth, with weight? Run it after any change to the planner or driver. Prints how each flight was crossed and the plan's and drives' times. `STEP` tries tuned strides, `DEEP=params.json` lets the planner step through stairs where that is quicker, `WAY=pirouette` or `through` plans only that way | drives each way, tread depths in metres (both optional); `SEED` gives other nudges |
+| `stair-ways` | Which ways up and down stairs plan, and how long they take, by tread depth: the pirouette, and stepping through every riser. `THROUGH` for other stepping settings, `RUNS` for other depths | rise in metres (0.18) |
+| `yard-check` | Which lanes of the training yard have plans with faults in some pose, and the first fault | none |
+| `stair-problems` | What goes wrong in the poses of a plan that steps through stairs, counted | settings `.json`, tread depth, `up` or `down` |
 | `fuzz` | Do random courses plan and drive cleanly? Without weight, so nothing can fall | seed, count |
 | `one-joint` | Could a leg do with one horizontal joint? (dropped) | see the script |
 
@@ -80,3 +83,9 @@ are not a fair test of lighter legs. The step-over motion in use is `step-over/o
   iterations, rules with perfect senses; `_rules_real`: the rules with realistic senses).
 - `learned3/` has the driver in use on each lane, and on three courses it never trained on (`unseen0` to `2`: "Over a low
   platform", "Over a door sill", "Over something at an angle", with the rules at realistic senses).
+
+`results/deep` is step 8's deep treads:
+- `tuning/` and `refined/` hold stepping through stairs tuned with `npm run tune-through -- --courses=deep` (treads of 400,
+  600 and 1,000 mm, up and down); `refined/` came after only one wheel was let into the air at a time.
+- `steps/` holds strides tuned for footholds shorter than 203 mm, to pirouette over treads of 356 to 406 mm with two
+  footholds on each (`half_`: tuned for half the rise). None drove reliably, so none are in use.

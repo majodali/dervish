@@ -1,0 +1,25 @@
+treads 6 <depth> (rules driver, Rapier, gently nudged; rise 152 mm for treads over 300 mm)
+500 mm up, pirouette, planned 42.5 s: 6 of 6, 43.1 s
+500 mm down, pirouette, planned 42.5 s: 6 of 6, 43.0 s600 mm up, pirouette, planned 44.0 s: 6 of 6, 46.0 s
+600 mm down, pirouette, planned 44.0 s: 6 of 6, 45.6 s800 mm up, pirouette, planned 54.3 s: 6 of 6, 55.2 s
+800 mm down, pirouette, planned 54.3 s: 6 of 6, 54.9 s1000 mm up, pirouette, planned 68.9 s: 6 of 6, 69.5 s
+1000 mm down, pirouette, planned 68.9 s: 6 of 6, 69.5 s
+
+With STEP=steps/r0.178_4.json,steps/r0.19_4.json:
+360 mm up, pirouette, planned 47.7 s: 1 of 6, 49.1 s (fell 3.62, fell 3.96, fell 3.26, fell 3.25, fell 3.60)
+360 mm down, pirouette, planned 47.7 s: 0 of 6, 0.0 s (fell 3.67, fell 3.65, fell 2.61, fell 2.27, fell 2.27, fell 4.33)380 mm up, pirouette, planned 47.4 s: 0 of 6, 0.0 s (fell 2.59, fell 2.96, fell 2.58, fell 2.58, fell 2.58, fell 3.35)
+380 mm down, pirouette, planned 47.5 s: 2 of 6, 48.6 s (fell 2.23, fell 4.52, fell 4.50, fell 2.62)400 mm up, pirouette, planned 45.6 s: 6 of 6, 45.9 s
+400 mm down, pirouette, planned 45.5 s: 6 of 6, 45.9 s
+
+With STEP=steps/r0.19_3.json:
+370 mm up: no plan (A level stretch 370 mm deep doesn't divide into footholds of 190 mm to 356 mm)
+370 mm down: no plan (A level stretch 370 mm deep doesn't divide into footholds of 190 mm to 356 mm)380 mm up, pirouette, planned 46.4 s: 0 of 6, 0.0 s (fell 2.18, fell 2.94, fell 2.18, fell 2.94, fell 2.18, fell 2.17)
+380 mm down, pirouette, planned 46.3 s: 0 of 6, 0.0 s (fell 3.35, fell 3.34, fell 2.21, fell 2.22, stuck 3.34, fell 4.49)390 mm up, pirouette, planned 45.7 s: 2 of 6, 46.0 s (fell 2.99, fell 4.52, fell 3.35, fell 2.18)
+390 mm down, pirouette, planned 45.7 s: 6 of 6, 46.2 s
+
+Half-rise strides:
+half_r0.18_5: 360 mm up, pirouette, planned 77.1 s: 0 of 6, 0.0 s (fell 2.03, fell 2.03, fell 2.03, fell 2.03, fell 2.03, fell 2.03)
+360 mm down, pirouette, planned 76.6 s: 0 of 6, 0.0 s (fell 1.99, fell 1.99, stuck 1.99, fell 1.99, stuck 1.99, fell 1.99)half_r0.18_6: 360 mm up, pirouette, planned 81.7 s: 0 of 6, 0.0 s (fell 2.06, fell 2.04, fell 2.04, fell 2.04, fell 2.17, fell 3.61)
+360 mm down, pirouette, planned 81.8 s: 0 of 6, 0.0 s (fell 2.62, fell 2.19, fell 2.12, fell 2.55, fell 2.17, fell 2.12)half_r0.19_5: 380 mm up, pirouette, planned 68.6 s: 2 of 6, 69.0 s (fell 3.32, fell 3.32, fell 3.32, fell 2.95)
+380 mm down, pirouette, planned 68.5 s: 0 of 6, 0.0 s (fell 2.22, fell 2.20, fell 2.18, fell 2.17, fell 2.17, fell 2.60)half_r0.19_6: 380 mm up, pirouette, planned 75.9 s: 1 of 6, 76.3 s (fell 3.33, fell 3.71, fell 3.72, fell 4.11, fell 3.35)
+380 mm down, pirouette, planned 75.7 s: 0 of 6, 0.0 s (fell 2.59, fell 2.64, fell 2.64, fell 2.66, fell 2.64, fell 2.59)

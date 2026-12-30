@@ -22,6 +22,11 @@ export interface StrideSet {
   over: { depth: number; run: number; strides: GaitParams[] };
   /** If given, single obstacles (boxes, platforms, a lone step) are stepped through rather than pirouetted over. */
   through?: ThroughParams;
+  /** How to step through stairs, lifting every wheel at every riser: if given, the planner tries it as well as the pirouette
+   *  and keeps whichever is quicker (see makePlan). */
+  deep?: ThroughParams;
+  /** Step through stairs with `deep`, rather than pirouetting: for trying one way only. */
+  throughStairs?: boolean;
 }
 
 /**

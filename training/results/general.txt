@@ -1,0 +1,244 @@
+pirouette.py test policies/general.json --yard (iteration 28,000; realistic sensing, then perfect and unshoved)
+realistic sensing: got through 84.8% of 2048; furthest from the plan's hub: median 53 mm, worst 250 mm; arms at 95% of strength 1.7% of the time, rms 0.26 of it
+    Pirouette on the floor        86.1% of 36, worst 247 mm
+    Up and off 50 mm              93.3% of 30, worst 248 mm
+    Up and off 100 mm            100.0% of 24, worst 131 mm
+    Up and off 150 mm            100.0% of 24, worst 101 mm
+    Up and off 197 mm             31.8% of 22, worst 249 mm
+    Up and off 150 mm at 20°      90.6% of 32, worst 194 mm
+    Over a 100 mm bar             74.1% of 27, worst 245 mm
+    Over a 40 mm sill            100.0% of 24, worst 140 mm
+    Bar 72 mm, turned -31°        63.2% of 19, worst 244 mm
+    Bar 46 mm, turned -2°         46.9% of 32, worst 249 mm
+    Platform 87 mm, turned 17°    68.2% of 22, worst 250 mm
+    Bar 39 mm, turned -13°        15.4% of 26, worst 250 mm
+    Platform 115 mm, turned -26°  88.0% of 25, worst 245 mm
+    Bar 54 mm, turned 26°         97.4% of 39, worst 79 mm
+    Platform 161 mm, turned 1°    84.6% of 26, worst 249 mm
+    Bar 94 mm, turned 4°          94.4% of 18, worst 220 mm
+    Platform 191 mm, turned -12°  75.0% of 20, worst 249 mm
+    Bar 36 mm, turned -23°       100.0% of 33, worst 197 mm
+    Platform 77 mm, turned 7°     95.8% of 24, worst 184 mm
+    Bar 68 mm, turned 19°         90.0% of 20, worst 115 mm
+    Bar 118 mm, turned -21°        5.6% of 18, worst 249 mm
+    Bar 57 mm, turned -21°        81.0% of 21, worst 249 mm
+    Bar 28 mm, turned 4°          94.7% of 38, worst 247 mm
+    Platform 97 mm, turned 21°   100.0% of 21, worst 152 mm
+    Platform 87 mm, turned 3°     83.3% of 18, worst 247 mm
+    Platform 110 mm, turned 5°    93.3% of 30, worst 248 mm
+    Platform 54 mm, turned 7°     69.6% of 23, worst 243 mm
+    Platform 51 mm, turned 15°    80.0% of 20, worst 250 mm
+    Bar 48 mm, turned 26°        100.0% of 22, worst 90 mm
+    Platform 186 mm, turned 27°    3.7% of 27, worst 250 mm
+    Bar 30 mm, turned 22°         96.2% of 26, worst 94 mm
+    Platform 167 mm, turned 26°   91.3% of 23, worst 248 mm
+    Up 4 steps of 151 by 283 mm  100.0% of 24, worst 58 mm
+    Down 4 steps of 151 by 283 mm  82.4% of 17, worst 241 mm
+    Up 3 steps of 148 by 314 mm   84.0% of 25, worst 121 mm
+    Down 3 steps of 148 by 314 mm  78.1% of 32, worst 249 mm
+    Up 4 steps of 158 by 242 mm  100.0% of 33, worst 110 mm
+    Down 4 steps of 158 by 242 mm  89.7% of 29, worst 200 mm
+    Up 4 steps of 125 by 235 mm   93.8% of 16, worst 67 mm
+    Down 4 steps of 125 by 235 mm  90.9% of 22, worst 229 mm
+    Up 5 steps of 185 by 243 mm   97.0% of 33, worst 81 mm
+    Down 5 steps of 185 by 243 mm  92.9% of 28, worst 245 mm
+    Up 2 steps of 147 by 265 mm  100.0% of 24, worst 78 mm
+    Down 2 steps of 147 by 265 mm  94.4% of 18, worst 247 mm
+    Up 4 steps of 141 by 322 mm   96.2% of 26, worst 244 mm
+    Down 4 steps of 141 by 322 mm  53.8% of 26, worst 247 mm
+    Up 4 steps of 160 by 290 mm   45.5% of 22, worst 100 mm
+    Down 4 steps of 160 by 290 mm  86.2% of 29, worst 249 mm
+    Up 4 steps of 166 by 279 mm   92.0% of 25, worst 65 mm
+    Down 4 steps of 166 by 279 mm  65.4% of 26, worst 155 mm
+    Up 5 steps of 182 by 323 mm   71.4% of 28, worst 112 mm
+    Down 5 steps of 182 by 323 mm  67.9% of 28, worst 249 mm
+    Up 2 steps of 150 by 279 mm   84.2% of 19, worst 61 mm
+    Down 2 steps of 150 by 279 mm  89.3% of 28, worst 246 mm
+    Up 2 steps of 192 by 328 mm  100.0% of 27, worst 70 mm
+    Down 2 steps of 192 by 328 mm 100.0% of 18, worst 67 mm
+    Up 3 steps of 146 by 256 mm   92.9% of 28, worst 78 mm
+    Down 3 steps of 146 by 256 mm  56.2% of 32, worst 250 mm
+    Up 4 steps of 145 by 254 mm   80.8% of 26, worst 247 mm
+    Down 4 steps of 145 by 254 mm  91.7% of 24, worst 153 mm
+    Up 2 steps of 114 by 312 mm   97.1% of 35, worst 67 mm
+    Down 2 steps of 114 by 312 mm  82.1% of 28, worst 246 mm
+    Up 2 steps of 138 by 306 mm  100.0% of 32, worst 75 mm
+    Down 2 steps of 138 by 306 mm 100.0% of 31, worst 100 mm
+    Up 2 steps of 152 by 317 mm  100.0% of 26, worst 67 mm
+    Down 2 steps of 152 by 317 mm  92.3% of 26, worst 248 mm
+    Up 3 steps of 193 by 329 mm  100.0% of 21, worst 82 mm
+    Down 3 steps of 193 by 329 mm  87.5% of 24, worst 191 mm
+    Up 2 steps of 155 by 287 mm  100.0% of 24, worst 64 mm
+    Down 2 steps of 155 by 287 mm 100.0% of 28, worst 80 mm
+    Up 2 steps of 114 by 267 mm  100.0% of 28, worst 68 mm
+    Down 2 steps of 114 by 267 mm  95.8% of 24, worst 83 mm
+    Up 5 steps of 126 by 280 mm   96.4% of 28, worst 68 mm
+    Down 5 steps of 126 by 280 mm 100.0% of 27, worst 114 mm
+    Up 2 steps of 109 by 304 mm   77.3% of 22, worst 72 mm
+    Down 2 steps of 109 by 304 mm  91.3% of 23, worst 247 mm
+    Up 3 steps of 176 by 322 mm   93.1% of 29, worst 245 mm
+    Down 3 steps of 176 by 322 mm  81.2% of 16, worst 180 mm
+    Up 5 steps of 191 by 242 mm   94.7% of 19, worst 212 mm
+    Down 5 steps of 191 by 242 mm  82.4% of 34, worst 245 mm
+perfect sensing:   got through 85.5% of 2048; furthest from the plan's hub: median 47 mm, worst 250 mm; arms at 95% of strength 2.2% of the time, rms 0.27 of it
+    Pirouette on the floor        88.9% of 36, worst 246 mm
+    Up and off 50 mm             100.0% of 30, worst 124 mm
+    Up and off 100 mm             95.8% of 24, worst 175 mm
+    Up and off 150 mm             91.7% of 24, worst 248 mm
+    Up and off 197 mm              4.5% of 22, worst 249 mm
+    Up and off 150 mm at 20°      90.6% of 32, worst 246 mm
+    Over a 100 mm bar             92.6% of 27, worst 243 mm
+    Over a 40 mm sill            100.0% of 24, worst 128 mm
+    Bar 72 mm, turned -31°        26.3% of 19, worst 250 mm
+    Bar 46 mm, turned -2°          9.4% of 32, worst 250 mm
+    Platform 87 mm, turned 17°    95.5% of 22, worst 245 mm
+    Bar 39 mm, turned -13°         0.0% of 26, worst 250 mm
+    Platform 115 mm, turned -26°  96.0% of 25, worst 248 mm
+    Bar 54 mm, turned 26°         92.3% of 39, worst 188 mm
+    Platform 161 mm, turned 1°    92.3% of 26, worst 180 mm
+    Bar 94 mm, turned 4°         100.0% of 18, worst 154 mm
+    Platform 191 mm, turned -12°  80.0% of 20, worst 248 mm
+    Bar 36 mm, turned -23°       100.0% of 33, worst 176 mm
+    Platform 77 mm, turned 7°     95.8% of 24, worst 108 mm
+    Bar 68 mm, turned 19°         95.0% of 20, worst 147 mm
+    Bar 118 mm, turned -21°        0.0% of 18, worst 250 mm
+    Bar 57 mm, turned -21°        95.2% of 21, worst 230 mm
+    Bar 28 mm, turned 4°         100.0% of 38, worst 216 mm
+    Platform 97 mm, turned 21°    95.2% of 21, worst 177 mm
+    Platform 87 mm, turned 3°     94.4% of 18, worst 249 mm
+    Platform 110 mm, turned 5°    93.3% of 30, worst 236 mm
+    Platform 54 mm, turned 7°     39.1% of 23, worst 205 mm
+    Platform 51 mm, turned 15°    85.0% of 20, worst 248 mm
+    Bar 48 mm, turned 26°        100.0% of 22, worst 68 mm
+    Platform 186 mm, turned 27°   25.9% of 27, worst 249 mm
+    Bar 30 mm, turned 22°        100.0% of 26, worst 71 mm
+    Platform 167 mm, turned 26°   91.3% of 23, worst 234 mm
+    Up 4 steps of 151 by 283 mm   95.8% of 24, worst 80 mm
+    Down 4 steps of 151 by 283 mm 100.0% of 17, worst 67 mm
+    Up 3 steps of 148 by 314 mm   84.0% of 25, worst 73 mm
+    Down 3 steps of 148 by 314 mm  75.0% of 32, worst 250 mm
+    Up 4 steps of 158 by 242 mm   93.9% of 33, worst 65 mm
+    Down 4 steps of 158 by 242 mm  86.2% of 29, worst 177 mm
+    Up 4 steps of 125 by 235 mm   87.5% of 16, worst 245 mm
+    Down 4 steps of 125 by 235 mm  81.8% of 22, worst 103 mm
+    Up 5 steps of 185 by 243 mm   97.0% of 33, worst 86 mm
+    Down 5 steps of 185 by 243 mm  92.9% of 28, worst 249 mm
+    Up 2 steps of 147 by 265 mm  100.0% of 24, worst 67 mm
+    Down 2 steps of 147 by 265 mm 100.0% of 18, worst 42 mm
+    Up 4 steps of 141 by 322 mm  100.0% of 26, worst 50 mm
+    Down 4 steps of 141 by 322 mm  69.2% of 26, worst 249 mm
+    Up 4 steps of 160 by 290 mm   86.4% of 22, worst 71 mm
+    Down 4 steps of 160 by 290 mm  86.2% of 29, worst 230 mm
+    Up 4 steps of 166 by 279 mm   96.0% of 25, worst 63 mm
+    Down 4 steps of 166 by 279 mm  69.2% of 26, worst 160 mm
+    Up 5 steps of 182 by 323 mm   92.9% of 28, worst 59 mm
+    Down 5 steps of 182 by 323 mm  85.7% of 28, worst 246 mm
+    Up 2 steps of 150 by 279 mm  100.0% of 19, worst 43 mm
+    Down 2 steps of 150 by 279 mm 100.0% of 28, worst 68 mm
+    Up 2 steps of 192 by 328 mm  100.0% of 27, worst 79 mm
+    Down 2 steps of 192 by 328 mm  94.4% of 18, worst 245 mm
+    Up 3 steps of 146 by 256 mm  100.0% of 28, worst 65 mm
+    Down 3 steps of 146 by 256 mm  18.8% of 32, worst 249 mm
+    Up 4 steps of 145 by 254 mm   88.5% of 26, worst 241 mm
+    Down 4 steps of 145 by 254 mm  83.3% of 24, worst 248 mm
+    Up 2 steps of 114 by 312 mm  100.0% of 35, worst 89 mm
+    Down 2 steps of 114 by 312 mm  78.6% of 28, worst 249 mm
+    Up 2 steps of 138 by 306 mm  100.0% of 32, worst 65 mm
+    Down 2 steps of 138 by 306 mm  90.3% of 31, worst 146 mm
+    Up 2 steps of 152 by 317 mm   96.2% of 26, worst 249 mm
+    Down 2 steps of 152 by 317 mm  96.2% of 26, worst 243 mm
+    Up 3 steps of 193 by 329 mm  100.0% of 21, worst 71 mm
+    Down 3 steps of 193 by 329 mm  95.8% of 24, worst 90 mm
+    Up 2 steps of 155 by 287 mm  100.0% of 24, worst 69 mm
+    Down 2 steps of 155 by 287 mm 100.0% of 28, worst 68 mm
+    Up 2 steps of 114 by 267 mm  100.0% of 28, worst 54 mm
+    Down 2 steps of 114 by 267 mm 100.0% of 24, worst 65 mm
+    Up 5 steps of 126 by 280 mm   96.4% of 28, worst 72 mm
+    Down 5 steps of 126 by 280 mm  85.2% of 27, worst 249 mm
+    Up 2 steps of 109 by 304 mm   81.8% of 22, worst 75 mm
+    Down 2 steps of 109 by 304 mm 100.0% of 23, worst 65 mm
+    Up 3 steps of 176 by 322 mm   96.6% of 29, worst 243 mm
+    Down 3 steps of 176 by 322 mm  93.8% of 16, worst 249 mm
+    Up 5 steps of 191 by 242 mm   89.5% of 19, worst 99 mm
+    Down 5 steps of 191 by 242 mm  91.2% of 34, worst 249 mm
+no shoves:         got through 86.9% of 2048; furthest from the plan's hub: median 49 mm, worst 250 mm; arms at 95% of strength 1.6% of the time, rms 0.26 of it
+    Pirouette on the floor        88.9% of 36, worst 233 mm
+    Up and off 50 mm             100.0% of 30, worst 112 mm
+    Up and off 100 mm            100.0% of 24, worst 104 mm
+    Up and off 150 mm            100.0% of 24, worst 128 mm
+    Up and off 197 mm             40.9% of 22, worst 250 mm
+    Up and off 150 mm at 20°      93.8% of 32, worst 108 mm
+    Over a 100 mm bar             81.5% of 27, worst 249 mm
+    Over a 40 mm sill            100.0% of 24, worst 156 mm
+    Bar 72 mm, turned -31°        57.9% of 19, worst 249 mm
+    Bar 46 mm, turned -2°         25.0% of 32, worst 250 mm
+    Platform 87 mm, turned 17°    86.4% of 22, worst 208 mm
+    Bar 39 mm, turned -13°         3.8% of 26, worst 250 mm
+    Platform 115 mm, turned -26°  96.0% of 25, worst 132 mm
+    Bar 54 mm, turned 26°        100.0% of 39, worst 81 mm
+    Platform 161 mm, turned 1°    84.6% of 26, worst 250 mm
+    Bar 94 mm, turned 4°         100.0% of 18, worst 235 mm
+    Platform 191 mm, turned -12°  65.0% of 20, worst 250 mm
+    Bar 36 mm, turned -23°       100.0% of 33, worst 229 mm
+    Platform 77 mm, turned 7°    100.0% of 24, worst 129 mm
+    Bar 68 mm, turned 19°        100.0% of 20, worst 73 mm
+    Bar 118 mm, turned -21°       11.1% of 18, worst 250 mm
+    Bar 57 mm, turned -21°        90.5% of 21, worst 246 mm
+    Bar 28 mm, turned 4°         100.0% of 38, worst 218 mm
+    Platform 97 mm, turned 21°    95.2% of 21, worst 103 mm
+    Platform 87 mm, turned 3°    100.0% of 18, worst 75 mm
+    Platform 110 mm, turned 5°    96.7% of 30, worst 248 mm
+    Platform 54 mm, turned 7°     60.9% of 23, worst 119 mm
+    Platform 51 mm, turned 15°    95.0% of 20, worst 246 mm
+    Bar 48 mm, turned 26°        100.0% of 22, worst 82 mm
+    Platform 186 mm, turned 27°   25.9% of 27, worst 250 mm
+    Bar 30 mm, turned 22°        100.0% of 26, worst 78 mm
+    Platform 167 mm, turned 26°   91.3% of 23, worst 247 mm
+    Up 4 steps of 151 by 283 mm  100.0% of 24, worst 55 mm
+    Down 4 steps of 151 by 283 mm 100.0% of 17, worst 62 mm
+    Up 3 steps of 148 by 314 mm   96.0% of 25, worst 60 mm
+    Down 3 steps of 148 by 314 mm  81.2% of 32, worst 248 mm
+    Up 4 steps of 158 by 242 mm   78.8% of 33, worst 241 mm
+    Down 4 steps of 158 by 242 mm  89.7% of 29, worst 248 mm
+    Up 4 steps of 125 by 235 mm   87.5% of 16, worst 249 mm
+    Down 4 steps of 125 by 235 mm  86.4% of 22, worst 248 mm
+    Up 5 steps of 185 by 243 mm  100.0% of 33, worst 100 mm
+    Down 5 steps of 185 by 243 mm 100.0% of 28, worst 65 mm
+    Up 2 steps of 147 by 265 mm  100.0% of 24, worst 65 mm
+    Down 2 steps of 147 by 265 mm 100.0% of 18, worst 70 mm
+    Up 4 steps of 141 by 322 mm  100.0% of 26, worst 53 mm
+    Down 4 steps of 141 by 322 mm  73.1% of 26, worst 249 mm
+    Up 4 steps of 160 by 290 mm   68.2% of 22, worst 44 mm
+    Down 4 steps of 160 by 290 mm  89.7% of 29, worst 249 mm
+    Up 4 steps of 166 by 279 mm   96.0% of 25, worst 55 mm
+    Down 4 steps of 166 by 279 mm  69.2% of 26, worst 243 mm
+    Up 5 steps of 182 by 323 mm   75.0% of 28, worst 59 mm
+    Down 5 steps of 182 by 323 mm  82.1% of 28, worst 250 mm
+    Up 2 steps of 150 by 279 mm   94.7% of 19, worst 51 mm
+    Down 2 steps of 150 by 279 mm  92.9% of 28, worst 246 mm
+    Up 2 steps of 192 by 328 mm  100.0% of 27, worst 56 mm
+    Down 2 steps of 192 by 328 mm 100.0% of 18, worst 77 mm
+    Up 3 steps of 146 by 256 mm   96.4% of 28, worst 66 mm
+    Down 3 steps of 146 by 256 mm  50.0% of 32, worst 247 mm
+    Up 4 steps of 145 by 254 mm   80.8% of 26, worst 243 mm
+    Down 4 steps of 145 by 254 mm  91.7% of 24, worst 200 mm
+    Up 2 steps of 114 by 312 mm  100.0% of 35, worst 52 mm
+    Down 2 steps of 114 by 312 mm  75.0% of 28, worst 92 mm
+    Up 2 steps of 138 by 306 mm  100.0% of 32, worst 59 mm
+    Down 2 steps of 138 by 306 mm 100.0% of 31, worst 116 mm
+    Up 2 steps of 152 by 317 mm  100.0% of 26, worst 64 mm
+    Down 2 steps of 152 by 317 mm 100.0% of 26, worst 64 mm
+    Up 3 steps of 193 by 329 mm  100.0% of 21, worst 67 mm
+    Down 3 steps of 193 by 329 mm  79.2% of 24, worst 147 mm
+    Up 2 steps of 155 by 287 mm  100.0% of 24, worst 57 mm
+    Down 2 steps of 155 by 287 mm 100.0% of 28, worst 62 mm
+    Up 2 steps of 114 by 267 mm  100.0% of 28, worst 75 mm
+    Down 2 steps of 114 by 267 mm 100.0% of 24, worst 56 mm
+    Up 5 steps of 126 by 280 mm  100.0% of 28, worst 53 mm
+    Down 5 steps of 126 by 280 mm  96.3% of 27, worst 80 mm
+    Up 2 steps of 109 by 304 mm   63.6% of 22, worst 58 mm
+    Down 2 steps of 109 by 304 mm 100.0% of 23, worst 60 mm
+    Up 3 steps of 176 by 322 mm   96.6% of 29, worst 239 mm
+    Down 3 steps of 176 by 322 mm  81.2% of 16, worst 153 mm
+    Up 5 steps of 191 by 242 mm   73.7% of 19, worst 67 mm
+    Down 5 steps of 191 by 242 mm  91.2% of 34, worst 130 mm

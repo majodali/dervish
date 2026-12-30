@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { makePlan } from '../src/core/plan';
+import { makePlan, planOnce } from '../src/core/plan';
+import { COURSES } from '../src/core/courses';
+import deep from '../research/results/deep/tuning/rolling_1.json';
 import { reference } from '../src/core/reference';
 import { strides } from '../src/core/stride-set';
 import type { ThroughParams } from '../src/core/strides';
@@ -68,4 +70,28 @@ describe('stepping through', () => {
     const p = makePlan(course, strides);
     expect(p.stepping.length).toBe(2);
   });
+});
+
+describe('stairs', () => {
+  const flight = (run: number) => {
+    const stairs = { ...COURSES['Up the stairs'].stairs, run, risers: 3 };
+    return { stairs, boxes: [], path: [[-2, 0], [2 * run + 2, 0]] as [number, number][] };
+  };
+
+  it('stepping through deep stairs keeps two wheels down: a wheel waits at its edge until the one in the air has landed', () => {
+    const p = planOnce(flight(0.6), { ...strides, deep: deep as ThroughParams, throughStairs: true });
+    expect(p.problems).toEqual([]);
+    expect(p.manoeuvres).toEqual(['stepping through']);
+    expect(Math.min(...p.poses.map((q) => q.feet.filter((f) => f.planted).length))).toBeGreaterThanOrEqual(2);
+  });
+
+  it('keeps the quicker way up stairs that works, and pirouettes up ordinary ones', () => {
+    const set = { ...strides, deep: deep as ThroughParams };
+    const usual = makePlan(flight(0.254), set);
+    expect(usual.manoeuvres).toEqual(['pirouette']);
+    const course = flight(1.0);
+    const time = (p: ReturnType<typeof makePlan>) => (p.problems.length ? Infinity : p.poses[p.poses.length - 1].time);
+    const both = [planOnce(course, { ...set, throughStairs: false }), planOnce(course, { ...set, throughStairs: true })].map(time);
+    expect(time(makePlan(course, set))).toBe(Math.min(...both));
+  }, 60000);
 });

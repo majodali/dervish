@@ -1,0 +1,11 @@
+stair-ways 0.18, THROUGH=research/results/deep/tuning/rolling_1.json (4 risers; "through" plans whose poses have problems still show a time)
+run 229 mm | up pirouette: 29.3 s | up through: NO (A wheel would have to lift again before it has landed: the edges are t) | down pirouette: 29.3 s | down through: NO (A wheel would have to lift again before it has landed: the edges are t)
+run 254 mm | up pirouette: 28.7 s | up through: NO (A wheel would have to lift again before it has landed: the edges are t) | down pirouette: 28.7 s | down through: NO (A wheel would have to lift again before it has landed: the edges are t)
+run 280 mm | up pirouette: 29.3 s | up through: NO (A wheel would have to lift again before it has landed: the edges are t) | down pirouette: 29.3 s | down through: NO (A wheel would have to lift again before it has landed: the edges are t)
+run 330 mm | up pirouette: 30.2 s | up through: NO (A wheel would have to lift again before it has landed: the edges are t) | down pirouette: 30.2 s | down through: NO (A wheel would have to lift again before it has landed: the edges are t)
+run 400 mm | up pirouette: NO (A level stretch 400 mm deep doesn't divide into footholds of 203 mm to) | up through: 170.7 s | down pirouette: NO (A level stretch 400 mm deep doesn't divide into footholds of 203 mm to) | down through: 172.7 s
+run 500 mm | up pirouette: 43.0 s | up through: 170.4 s | down pirouette: 43.0 s | down through: 169.6 s
+run 600 mm | up pirouette: 44.3 s | up through: 96.9 s | down pirouette: 44.3 s | down through: 95.8 s
+run 800 mm | up pirouette: 54.8 s | up through: 77.0 s | down pirouette: 54.8 s | down through: 76.1 s
+run 1000 mm | up pirouette: 69.4 s | up through: 115.2 s | down pirouette: 69.4 s | down through: 109.2 s
+run 1200 mm | up pirouette: 71.3 s | up through: 119.4 s | down pirouette: 71.3 s | down through: 113.3 s

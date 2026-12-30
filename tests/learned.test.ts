@@ -70,6 +70,21 @@ describe('learned driver', () => {
       expect(ref.frames[0].planted.every(Boolean) && ref.frames[ref.frames.length - 1].planted.every(Boolean)).toBe(true);
     });
 
+    it('senses the ground around each wheel when its policy takes it', () => {
+      const n = 69 + 27;
+      const zero: Policy = { ...policy, mean: new Array(n).fill(0), std: new Array(n).fill(1), layers: [{ w: new Array(18).fill(0).map(() => new Array(n).fill(0)), b: new Array(18).fill(0) }] };
+      const f = new LearnedFollower(d, zero, ref, (x) => (x > 100 ? 1 : 0.05));
+      const start = ref.frames[0];
+      const legs = start.joints.map(([yaw, elbow, slide, steer]) => ({ yaw, hip: 0, knee: 0, elbow, slide, steer }));
+      const body = { p: start.p, yaw: start.yaw, pitch: 0, roll: 0 };
+      const seen = f.observe({ body, legs, touching: [true, true, true], velocity: [0, 0, 0], tipping: [0, 0] });
+      expect(seen.length).toBe(n);
+      // Each wheel's bottom is where the plan has it; the ground everywhere near is 50 mm higher than the floor.
+      const bottoms = [0, 1, 2].map((leg) => legPoints(d, { body, legs } as RobotState, leg).foot.point[2]);
+      seen.slice(69).forEach((h, i) => expect(h).toBeCloseTo(Math.min(0.3, 0.05 - bottoms[Math.floor(i / 9)]), 9));
+      expect(() => new LearnedFollower(d, zero, ref).observe({ body, legs, touching: [true, true, true], velocity: [0, 0, 0], tipping: [0, 0] })).toThrow();
+    });
+
     it('asks for just the plan when the policy adds nothing', () => {
       const zero: Policy = { ...policy, mean: new Array(69).fill(0), std: new Array(69).fill(1), layers: [{ w: new Array(18).fill(0).map(() => new Array(69).fill(0)), b: new Array(18).fill(0) }] };
       const f = new LearnedFollower(d, zero, ref);

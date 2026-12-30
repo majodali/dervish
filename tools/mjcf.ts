@@ -12,9 +12,9 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { COURSES } from '../src/core/courses';
-import { makeCourse, type Box } from '../src/core/course';
+import { makeCourse, type Box, type Course } from '../src/core/course';
 import { defaultStairs } from '../src/core/stairs';
-import { LANE, LANES, inYard, settleYard, yardPlans } from '../src/core/yard';
+import { LANE, LANES, SEEN, SPOTS, places, settleYard, yardPlans } from '../src/core/yard';
 import { readFileSync } from 'node:fs';
 import type { RobotDesign } from '../src/core/design';
 import { legPoints, mountAngle, type RobotState } from '../src/core/kinematics';
@@ -97,7 +97,7 @@ function tyre(d: RobotDesign, axle: Vec3): string {
 }
 
 /** `course`: what to stand on; null for a bare floor, as for learning to balance, or boxes on a bare floor, as in the yard. */
-export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeof makeCourse>[0] | Box[] | null, title: string, flex = false): string {
+export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeof makeCourse>[0] | Box[] | Course[] | null, title: string, flex = false): string {
   for (const k of Object.keys(named)) delete named[k];
   const parts = robotParts(d, state);
   const { mass } = d;
@@ -146,7 +146,10 @@ export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeo
   });
   const ground = 'contype="1" conaffinity="2"';
   const world = course === null ? `<geom name="floor" type="plane" size="6 6 0.1" ${ground}/>`
-    : Array.isArray(course) ? [`<geom name="floor" type="plane" size="8 ${Math.ceil(Math.max(40, ...course.map((b) => Math.abs(b.y) + 10)))} 0.1" ${ground}/>`, ...makeCourse({ stairs: defaultStairs(), boxes: course }).obstacles
+    : Array.isArray(course) && course.length && 'stairs' in course[0] ? [`<geom name="floor" type="plane" size="8 ${Math.ceil(course.length * LANE + 10)} 0.1" ${ground}/>`,
+      // The yard: each place's obstacles, but the floor, which the plane stands for, moved LANE further left than the last.
+      ...(course as Course[]).flatMap((c, i) => makeCourse(c).obstacles.filter((o) => o.name !== 'floor' && o.shape.type !== 'wheel').map((o) => geom(o, [0, -i * LANE, 0], ground)))].join('\n    ')
+    : Array.isArray(course) ? [`<geom name="floor" type="plane" size="8 ${Math.ceil(Math.max(40, ...(course as Box[]).map((b) => Math.abs(b.y) + 10)))} 0.1" ${ground}/>`, ...makeCourse({ stairs: defaultStairs(), boxes: course as Box[] }).obstacles
       .filter((o) => o.kind === 'box').map((o) => geom(o, [0, 0, 0], ground))].join('\n    ')
     : makeCourse(course).obstacles.filter((o) => o.shape.type !== 'wheel')
       .map((o) => geom(o, [0, 0, 0], 'contype="1" conaffinity="2"')).join('\n    ');
@@ -227,24 +230,39 @@ if (names.includes('Pirouette on the floor' as never)) {
   const round = (x: unknown): unknown => (typeof x === 'number' ? Number(x.toPrecision(7)) : Array.isArray(x) ? x.map(round) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, round(v)])) : x);
   writeFileSync('training/models/pirouette.json', JSON.stringify(round({ note: 'Made by tools/mjcf.ts from the plan for "Pirouette on the floor"; don\'t edit.', course: 'pirouette-on-the-floor', ...r })));
 }
-// The yard (src/core/yard.ts): every lane's obstacle on one floor, and each lane's reference. Stepping through uses the
-// version in src/core/through.json.
+// The yard (src/core/yard.ts): every place's obstacles on one floor, each lane's reference, and the ground's height in each
+// place. Stepping through uses the version in src/core/through.json.
 const through = JSON.parse(readFileSync('src/core/through.json', 'utf8'));
 settleYard(strides, through);
 const lanes = yardPlans(strides, through);
 const yardStart = lanes[0].plan.poses[0].state;
-const moved = (frames: typeof lanes[0]['reference']['frames'], y: number) => frames.map((f) => ({ ...f, p: [f.p[0], f.p[1] + y, f.p[2]] }));
-const allBoxes: Box[] = LANES.flatMap((_, i) => inYard(i).boxes);
-writeFileSync('training/models/yard.xml', mjcf(strides.design, yardStart, allBoxes, 'the training yard'));
-writeFileSync('training/models/yard-flex.xml', mjcf(strides.design, yardStart, allBoxes, 'the training yard, flexible', true));
+const shift = (frames: typeof lanes[0]['reference']['frames'], y: number) => frames.map((f) => ({ ...f, p: [f.p[0], f.p[1] + y, f.p[2]] }));
+const placeCourses: Course[] = Array.from({ length: places() }, (_, i) => LANES.find((l) => l.place === i)!.course);
+writeFileSync('training/models/yard.xml', mjcf(strides.design, yardStart, placeCourses, 'the training yard'));
+writeFileSync('training/models/yard-flex.xml', mjcf(strides.design, yardStart, placeCourses, 'the training yard, flexible', true));
 {
   const meta = JSON.parse(readFileSync('training/models/robot.json', 'utf8'));
   meta.starts.yard = yardStart;
   writeFileSync('training/models/robot.json', JSON.stringify(meta, null, 1));
 }
+// The ground's height in each place, in its own frame, every HEIGHT_STEP from HEIGHT_FROM: millimetres as 16-bit integers,
+// place by place, x by x, y by y.
+const HEIGHT_STEP = 0.02, HEIGHT_FROM: [number, number] = [-7, -3], HEIGHT_SIZE: [number, number] = [600, 300];
+{
+  const grid = new Uint16Array(placeCourses.length * HEIGHT_SIZE[0] * HEIGHT_SIZE[1]);
+  let k = 0;
+  for (const c of placeCourses) {
+    const world = makeCourse(c);
+    for (let i = 0; i < HEIGHT_SIZE[0]; i++) for (let j = 0; j < HEIGHT_SIZE[1]; j++) {
+      grid[k++] = Math.round(1000 * Math.max(0, world.heightAt!(HEIGHT_FROM[0] + i * HEIGHT_STEP, HEIGHT_FROM[1] + j * HEIGHT_STEP)));
+    }
+  }
+  writeFileSync('training/models/yard-heights.bin', new Uint8Array(grid.buffer));
+}
 const roundAll = (x: unknown): unknown => (typeof x === 'number' ? Number(x.toPrecision(7)) : Array.isArray(x) ? x.map(roundAll) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, roundAll(v)])) : x);
 writeFileSync('training/models/yard.json', JSON.stringify(roundAll({
-  note: 'Made by tools/mjcf.ts from src/core/yard.ts; don\'t edit.', through,
-  lanes: LANES.map((lane, i) => ({ name: lane.name, through: lane.through, ...lanes[i].reference, frames: moved(lanes[i].reference.frames, i * LANE) })),
+  note: 'Made by tools/mjcf.ts from src/core/yard.ts; don\'t edit.', through, laneWidth: LANE,
+  heights: { file: 'yard-heights.bin', from: HEIGHT_FROM, step: HEIGHT_STEP, size: HEIGHT_SIZE, places: placeCourses.length, spots: SPOTS, seen: SEEN },
+  lanes: LANES.map((lane, i) => ({ name: lane.name, through: lane.through, place: lane.place, ...lanes[i].reference, frames: shift(lanes[i].reference.frames, lane.place * LANE) })),
 })));
-console.log(`wrote ${names.length} models and the yard (${LANES.length} lanes, ${lanes.reduce((n, l) => n + l.reference.frames.length, 0)} frames) to training/models`);
+console.log(`wrote ${names.length} models and the yard (${LANES.length} lanes in ${placeCourses.length} places, ${lanes.reduce((n, l) => n + l.reference.frames.length, 0)} frames) to training/models`);

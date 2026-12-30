@@ -6,7 +6,8 @@
  */
 import type { Commands, Driver, Senses } from './driver';
 import type { RobotDesign } from './design';
-import { legPoints, mountAngle, type RobotState } from './kinematics';
+import { footPose, legPoints, mountAngle, type RobotState } from './kinematics';
+import { SEEN, SPOTS } from './yard';
 import { wrap } from './math';
 import type { Plan } from './plan';
 import type { Reference } from './reference';
@@ -114,7 +115,9 @@ export class LearnedFollower implements Driver {
   frame = 0;
   doing = 'Following the plan';
 
-  constructor(private readonly design: RobotDesign, private readonly policy: Policy, readonly ref: Reference) {}
+  /** `ground`: the ground's height anywhere, for a policy that senses it (one that takes more than 69 inputs). */
+  constructor(private readonly design: RobotDesign, private readonly policy: Policy, readonly ref: Reference,
+    private readonly ground?: (x: number, y: number) => number) {}
 
   get finished() { return this.frame >= this.ref.frames.length - 1; }
 
@@ -136,6 +139,16 @@ export class LearnedFollower implements Driver {
       wrap(now.yaw - yaw),
     ];
     const out = [...body, ...this.history.flat(), ...off, ...s.touching.map(Number), ...this.actions, ...plan];
+    if (this.policy.mean.length > out.length) {
+      // The ground's height at SPOTS around each wheel, turned with the body, above the wheel's bottom (as training/dervish/pirouette.py).
+      if (!this.ground) throw new Error('This policy senses the ground: give LearnedFollower the ground height');
+      const state: RobotState = { body: s.body, legs: s.legs };
+      const [c, n] = [Math.cos(yaw), Math.sin(yaw)];
+      for (let leg = 0; leg < 3; leg++) {
+        const [x, y, z] = footPose(this.design, state, leg).point;
+        for (const [sx, sy] of SPOTS) out.push(Math.max(-SEEN, Math.min(SEEN, this.ground(x + c * sx - n * sy, y + n * sx + c * sy) - z)));
+      }
+    }
     this.history = [body, this.history[0]];
     return out;
   }
