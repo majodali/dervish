@@ -368,8 +368,8 @@ nearly all the time.
 
 **The exercises** (`src/core/exercises.ts`, `npm run basics`), in order: stand, roll, turn, shift weight, lift a wheel, put a
 wheel somewhere else, lift one while rolling, then one wheel up or down a single step from different angles, then pirouettes and stepping through with nothing in the way. Rolling ones mostly
-end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 1,424 to train on
-and 138 others for testing.
+end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 1,664 to train on
+and 148 others for testing.
 
 **The driver** (`training/dervish/follower.py`, `training/basics.py`) differs from step 8's:
 - it sees two seconds of the plan ahead (it was half a second of which wheels are down), the goal, and which way each wheel points;
@@ -451,6 +451,11 @@ one held-back exercise, where the wheel sometimes lands early (12 of 30 tries, a
 most) it never did. Earlier runs had no such warnings, but the yard of step 8 reaches 720 m (0.06 mm), so it may be worth laying out the same way.
 
 Before training on them, the driver already crosses 4 of 12 bars in Rapier, shoved, but none of 12 platforms.
+
+**After 1,000 iterations on them,** bars are at 92.7% in MuJoCo and 12 of 12 in Rapier, shoved; platforms at 42.5% and 5 of 12. In Rapier, unshoved, all six platforms
+crossed by stepping through passed, and all six crossed by pirouetting failed, each at the first lift of the way down. The planner climbs down by
+running a climb backwards: it turns the other way, takes the legs in the other order, and points the wheels the other way. No pirouette on the floor or over a bar does that,
+so the only practice was in 68 platform crossings. A new stage, "pirouette back", adds 240 on the bare floor (`backwards` in `src/core/exercises.ts`), starting with any leg.
 
 **Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 

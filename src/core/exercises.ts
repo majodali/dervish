@@ -25,7 +25,7 @@ import through from './through.json';
 import { validate } from './validate';
 
 type Vec2 = [number, number];
-export const STAGES = ['stand', 'roll', 'turn', 'shift', 'lift', 'place', 'roll and lift', 'step up', 'step down', 'pirouette', 'step through', 'cross a bar', 'cross a platform'] as const;
+export const STAGES = ['stand', 'roll', 'turn', 'shift', 'lift', 'place', 'roll and lift', 'step up', 'step down', 'pirouette', 'step through', 'cross a bar', 'cross a platform', 'pirouette back'] as const;
 type Crossing = 'pirouette' | 'step through' | 'cross a bar' | 'cross a platform';
 const CROSSINGS: readonly Stage[] = ['pirouette', 'step through', 'cross a bar', 'cross a platform'];
 export type Stage = (typeof STAGES)[number];
@@ -255,6 +255,15 @@ export function exercises(d: RobotDesign, stage: Stage, count: number, seed: num
   const u = (a: number, b: number) => a + (b - a) * r();
   const some = (p: number) => r() < p;
   const out: Exercise[] = [];
+  if (stage === 'pirouette back') {
+    while (out.length < count) {
+      const x = crossing('pirouette', u, some);
+      if (!x) continue;
+      const reference = backwards(x.reference, Math.floor(u(0, 3))), exit = exitOf(reference);
+      out.push({ ...x, stage, reference, exit, name: `${x.name.replace('Pirouette', 'Pirouette back').split(', leaving')[0]}, leaving at ${Math.hypot(...exit.velocity).toFixed(2)} m/s` });
+    }
+    return out;
+  }
   if (CROSSINGS.includes(stage)) {
     while (out.length < count) { const x = crossing(stage as Crossing, u, some); if (x) out.push(x); }
     return out;
@@ -366,6 +375,21 @@ export function exercises(d: RobotDesign, stage: Stage, count: number, seed: num
     out.push({ name: `${name}, leaving at ${going.toFixed(2)} m/s${Math.abs(exit.turning) > 0.01 ? ` and ${exit.turning.toFixed(2)} rad/s` : ''}`, stage, boxes, reference, exit });
   }
   return out;
+}
+
+/** A stretch of a plan run backwards in time, and with leg `n` in leg 0's part. The planner climbs down so: turning the other way, the
+ *  legs in the other order, and every wheel pointing the other way so that it rolls the same way round. Accelerations are the same both
+ *  ways, so it balances as well, with the same efforts. */
+export function backwards({ rate, from, frames }: Reference, n: number): Reference {
+  const last = frames.length - 1, legs = <T>(x: T[]) => x.map((_, leg) => x[(leg + n) % 3]);
+  // Half a turn for each wheel, whichever way keeps its fork nearer the middle.
+  const half = [0, 1, 2].map((leg) => { const all = frames.map((f) => f.joints[leg][3]); return Math.min(...all) + Math.max(...all) > 0 ? -Math.PI : Math.PI; });
+  return { rate, from, frames: frames.map((_, i) => {
+    const f = frames[last - i], before = frames[Math.max(0, last - i - 1)];
+    return { ...f, t: frames[i].t, yaw: f.yaw + (2 * Math.PI * n) / 3, joints: legs(f.joints.map(([a, b, c, steer], leg) => [a, b, c, steer + half[leg]])),
+      speeds: legs(before.speeds).map((q) => q.map((v, k) => (k === 4 ? v : -v))),
+      effort: legs(f.effort).map(([a, b, c, drive]) => [a, b, c, -drive]), planted: legs(f.planted), lift: legs(f.lift) };
+  }) };
 }
 
 /** What a stretch of any plan ends with, for a driver that sees its goal: going on as it is then. */
