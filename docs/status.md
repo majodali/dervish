@@ -21,7 +21,7 @@ Updated 31 December 2026. Start here.
 
 ## Working
 
-- Planning and driving with weight, up and down stairs and over obstacles. All 137 tests pass.
+- Planning and driving with weight, up and down stairs and over obstacles. All 139 tests pass.
 - Shoved drives on the usual stairs: 372 of 390 arrive (187 of 195 up, 185 of 195 down), with the stride `now3`, in use since 19 December.
 - Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
 
@@ -37,9 +37,9 @@ Updated 31 December 2026. Start here.
 
 It learns simple exercises first, on a flat floor (`docs/progress.md`, step 9). Standing, rolling, turning, shifting weight, lifting
 and placing a wheel, lifting one while rolling, and single steps are steady in both simulators. So are stepping through and
-pirouettes, both ways round, and crossing bars and platforms. It gets through 44 of 50 runs of five
-whole courses it never trained on, stairs included, in Rapier, 42 without touching anything. New stairs, shoved, in MuJoCo: about 85% without touching.
-Next: closer to the plan where there is little room.
+pirouettes, both ways round, and crossing bars and platforms. It gets through 95 of 100 runs of five
+whole courses it never trained on, stairs included, in Rapier, 88 without touching anything. New stairs, shoved, in MuJoCo: about 86% without touching.
+Next: plans that leave more room on stairs, where most of the touching is.
 
 ## Answered: the rule-based driver needs perfect senses
 

@@ -485,9 +485,23 @@ always the best: compare a few checkpoints.
 84.3%, down 85.0%, platforms 88.9%, bars 95.6%, everything 96.0%; unshoved 97.1, 94.4, 99.0, 100 and 99.1%. The end of the run was at 81.4 and 73.3% on stairs, shoved. It was chosen
 on these same tests, so they flatter it a little. In Rapier it got through 44 of 50 runs of the five whole courses, 42 of them without touching anything (stairs 18 and 16 of 20).
 
-**Being tried:** wheels stray 28 mm from the plan on average, on stairs as on open floor. A new cost, `crowding`, is for a wheel off its place where the plan leaves its leg little
-room (`training/models/*-room.bin`, from `legRoom`). Two runs from the same checkpoint, with and without it, will tell whether it helps.
+**Tried: a cost for straying where there is little room.** Wheels stray 28 mm from the plan on average, on stairs as on open floor. `crowding` is a cost for a wheel off its place
+where the plan leaves its leg little room (`training/models/*-room.bin`, from `legRoom`). Two runs of 1,500 more iterations from the same checkpoint, alike but for this cost (0.06 or 0),
+three checkpoints of each, 1,536 runs shoved in MuJoCo: everything 95.3% with it and 94.8% without; up stairs 78.1 and 84.0%, down 79.2 and 77.1%. No clear gain, so it is off by default.
+
+**The driver now** (`training/policies/basics.json`) is the end of the run without that cost. In MuJoCo, shoved: up 87.3%, down 85.6%, platforms 94.9%, bars 95.6%, everything 96.6%
+(again chosen partly on these tests). In Rapier, shoved, with new random shoves:
+
+| | Before | Now (no cost) | With the cost |
+|---|---|---|---|
+| Five whole courses, 100 runs: got through | 89 | 95 | 98 |
+| of them, without touching anything | 84 | 88 | 94 |
+| Unseen exercises, 180 runs: got through | 172 | 170 | 171 |
+| of them, without touching anything | 159 | 160 | 156 |
+
+The low platform gained most, 13 to 20 of 20. The two new ones are too close to tell apart in Rapier; the one without the cost was better on stairs in MuJoCo. What still goes wrong
+is mostly stairs: up, 14 of 20 course runs and 14 of 24 exercise runs were clean. The runs that failed were on the same few flights, such as 135 by 244 mm.
 
 **Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 
-`tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 137 tests pass.
+`tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 139 tests pass.

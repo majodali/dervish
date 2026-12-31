@@ -42,7 +42,7 @@ class Follower(Pirouette):
     # don't: a driver lifting a wheel while rolling had an arm near full strength 40% of the time there, 2% here. With this, 37%.
     grip = 10.0
     # Cost of a wheel off its place where there is little room; 0 for none.
-    crowding = 0.06
+    crowding = 0.0
 
     def __init__(self, **kw):
         self.raw = None
