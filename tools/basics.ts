@@ -3,6 +3,7 @@
  * another seed and never trained on. Run: npm run basics, after npm run mjcf (it adds to robot.json).
  * What it draws stays in training/models/.basics-*; with KEEP=1 it uses those again and draws only what is missing. Only right if
  * src/core/exercises.ts hasn't changed since for those stages.
+ * With DRAW=1 it only draws, and leaves the files training reads as they were, for when a run is about to load them.
  * With a stage's number, `train` or `test`, and a chunk's number, it only works out those exercises, for the run that asked.
  */
 import { spawn } from 'node:child_process';
@@ -16,7 +17,7 @@ import { LANE, SEEN, SPOTS } from '../src/core/yard';
 import { mjcf } from './model';
 
 // With 24 of each to learn from, a driver memorised them: it put a wheel elsewhere 63% of the time in those, 25% in new ones.
-const COUNTS = { train: [4, 120, 120, 80, 120, 120, 120, 80, 80, 240, 60], test: [2, 10, 10, 8, 10, 10, 12, 16, 16, 10, 10] };
+const COUNTS = { train: [4, 120, 120, 80, 120, 120, 120, 80, 80, 240, 60, 160, 120], test: [2, 10, 10, 8, 10, 10, 12, 16, 16, 10, 10, 12, 12] };
 /** Exercises drawn by one process, from a seed of its own, and how many processes run at once. */
 const CHUNK = 20, AT_ONCE = 12;
 const SEEDS = { train: 1, test: 2 };
@@ -45,7 +46,7 @@ if (stage !== undefined) {
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
-  for (const which of ['train', 'test'] as const) write(which, which === 'train' ? 'basics' : 'basics-test');
+  if (!process.env.DRAW) for (const which of ['train', 'test'] as const) write(which, which === 'train' ? 'basics' : 'basics-test');
 }
 
 function write(which: Which, name: string) {

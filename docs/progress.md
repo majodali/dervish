@@ -368,8 +368,8 @@ nearly all the time.
 
 **The exercises** (`src/core/exercises.ts`, `npm run basics`), in order: stand, roll, turn, shift weight, lift a wheel, put a
 wheel somewhere else, lift one while rolling, then one wheel up or down a single step from different angles, then pirouettes and stepping through with nothing in the way. Rolling ones mostly
-end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 964 to train on
-and 114 others for testing.
+end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 1,424 to train on
+and 138 others for testing.
 
 **The driver** (`training/dervish/follower.py`, `training/basics.py`) differs from step 8's:
 - it sees two seconds of the plan ahead (it was half a second of which wheels are down), the goal, and which way each wheel points;
@@ -421,5 +421,12 @@ every stage tried, shoved and with realistic sensing, with no arm at 95% of its 
 **It can't drive whole courses yet.** It failed every run of the floor pirouette, stairs, sill, platform and angled bar, where step 8's driver gets
 through the pirouette unshoved (3 of 3) and the sill (6 of 6). Those travel, turn and swing the arms fast at once, on two wheels. So
 the next two stages do that on a bare floor: whole pirouettes, and stepping through, at 45 to 100% of the planner's joint speeds.
+
+**Halfway through that** (1,000 iterations, shoved, realistic sensing): stepping through is learned, 96.2% in MuJoCo and 10 of 10 in Rapier. Pirouettes
+aren't: 11.4% and 0 of 10. Without shoves, a slightly later driver got through 75% of the pirouettes it trained on, against 20% of new ones, so it
+was memorising the 60 it had. Arm speed, turning speed and wheel angles didn't explain which failed. Next it trains on 240, drawn more often.
+Whole courses still fail (0 of 50 over sill, platform, angled bar and stairs).
+
+**Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 
 `tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 137 tests pass.

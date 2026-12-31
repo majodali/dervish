@@ -25,7 +25,9 @@ import through from './through.json';
 import { validate } from './validate';
 
 type Vec2 = [number, number];
-export const STAGES = ['stand', 'roll', 'turn', 'shift', 'lift', 'place', 'roll and lift', 'step up', 'step down', 'pirouette', 'step through'] as const;
+export const STAGES = ['stand', 'roll', 'turn', 'shift', 'lift', 'place', 'roll and lift', 'step up', 'step down', 'pirouette', 'step through', 'cross a bar', 'cross a platform'] as const;
+type Crossing = 'pirouette' | 'step through' | 'cross a bar' | 'cross a platform';
+const CROSSINGS: readonly Stage[] = ['pirouette', 'step through', 'cross a bar', 'cross a platform'];
 export type Stage = (typeof STAGES)[number];
 
 /** Where the robot should be going when an exercise ends: the hub's speed (m/s, in the world's axes) and turning (rad/s). */
@@ -225,22 +227,27 @@ function random(seed: number): () => number {
 
 /** Draws `count` exercises of a stage that the robot can do. */
 /** The planner's own way of crossing something, on a bare floor (it steps over a mat 1 mm thick, which is left out): the arms swing
- *  fast on two wheels while it travels and turns. Some are slower than it would go. */
-function crossing(stage: 'pirouette' | 'step through', u: (a: number, b: number) => number, some: (p: number) => boolean): Exercise | null {
-  const settings = defaultSettings(), calm = some(0.3) ? 1 : u(0.45, 1), way = u(-Math.PI, Math.PI), far = u(1.5, 1.8), aside = u(-0.15, 0.15);
+ *  fast on two wheels while it travels and turns. Some are slower than it would go. Or a real bar or platform, at any angle up to 30°. */
+function crossing(stage: Crossing, u: (a: number, b: number) => number, some: (p: number) => boolean): Exercise | null {
+  const settings = defaultSettings(), calm = some(0.3) ? 1 : u(0.45, 1), way = u(-Math.PI, Math.PI), reach = u(1.5, 1.8), aside = u(-0.15, 0.15);
   settings.speed = u(0.25, 0.5);
   for (const k of ['yaw', 'elbow', 'slide', 'steer'] as const) settings.motors[k] *= calm;
-  const mat = { x: MIDDLE[0], y: MIDDLE[1], depth: 0.06, width: 1.6, height: 0.001, yaw: way + u(-0.5, 0.5) };
+  const real = stage === 'cross a bar' || stage === 'cross a platform';
+  const box = { x: MIDDLE[0], y: MIDDLE[1], depth: 0.06, width: 1.6, height: 0.001, yaw: way + u(-0.5, 0.5) };
+  if (stage === 'cross a bar') Object.assign(box, { depth: u(0.03, 0.12), height: u(0.02, 0.15) });
+  if (stage === 'cross a platform') Object.assign(box, { depth: u(0.9, 1.6), width: u(1.4, 2), height: u(0.04, 0.19) });
+  const far = reach + (real ? box.depth / 2 : 0), stepping = stage === 'step through' || (real && some(0.6));
   const end = (by: number, off: number): Vec2 => [MIDDLE[0] + by * Math.cos(way) - off * Math.sin(way), MIDDLE[1] + by * Math.sin(way) + off * Math.cos(way)];
-  const set = stage === 'step through' ? { ...strides, through: through as ThroughParams } : strides;
-  const plan = makePlan({ ...floorWith([mat]), path: [end(-far, aside), end(far, -aside)] }, set, settings);
-  const as = stage === 'pirouette' ? 'pirouette' : 'stepping through';
-  if (plan.problems.length || !plan.stepping.length || plan.poses.some((p) => p.problems.length) || !plan.manoeuvres.every((m) => m === as)) return null;
+  const set = stepping ? { ...strides, through: through as ThroughParams } : strides;
+  const plan = makePlan({ ...floorWith([box]), path: [end(-far, aside), end(far, -aside)] }, set, settings);
+  const as = { pirouette: 'pirouette', 'step through': 'stepping through', 'cross a bar': null, 'cross a platform': null }[stage];
+  if (plan.problems.length || !plan.stepping.length || plan.poses.some((p) => p.problems.length) || (as && !plan.manoeuvres.every((m) => m === as))) return null;
   // Until it has stopped, or leaving while it still rolls.
   const [from, stopped] = stretch(plan), after = planAt(plan, plan.stepping[plan.stepping.length - 1][1]).time;
   const reference = referenceOf(plan, from, some(0.4) ? stopped : Math.min(stopped, after + u(1.5, 3)));
   const exit = exitOf(reference), going = Math.hypot(...exit.velocity);
-  return { name: `${stage === 'pirouette' ? 'Pirouette' : 'Step through'} at ${Math.round(100 * calm)}% speed, leaving at ${going.toFixed(2)} m/s`, stage, boxes: [], reference, exit };
+  const what = { pirouette: 'Pirouette', 'step through': 'Step through', 'cross a bar': `Over a ${(1000 * box.height).toFixed(0)} mm bar, ${plan.manoeuvres[0]},`, 'cross a platform': `Over a ${(1000 * box.height).toFixed(0)} mm platform, ${plan.manoeuvres[0]},` }[stage];
+  return { name: `${what} at ${Math.round(100 * calm)}% speed, leaving at ${going.toFixed(2)} m/s`, stage, boxes: real ? [box] : [], reference, exit };
 }
 
 export function exercises(d: RobotDesign, stage: Stage, count: number, seed: number): Exercise[] {
@@ -248,8 +255,8 @@ export function exercises(d: RobotDesign, stage: Stage, count: number, seed: num
   const u = (a: number, b: number) => a + (b - a) * r();
   const some = (p: number) => r() < p;
   const out: Exercise[] = [];
-  if (stage === 'pirouette' || stage === 'step through') {
-    while (out.length < count) { const x = crossing(stage, u, some); if (x) out.push(x); }
+  if (CROSSINGS.includes(stage)) {
+    while (out.length < count) { const x = crossing(stage as Crossing, u, some); if (x) out.push(x); }
     return out;
   }
   for (let tries = 0; out.length < count; tries++) {
