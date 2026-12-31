@@ -413,8 +413,10 @@ of the time, against under 2% in MuJoCo. The plan needs 6% at most: the legs pus
   straining, so it now also senses how hard its arms' motors work, as their controllers know from their current. That
   solved it: with it and firm grip, 1.3% of the time in rolling lifts in Rapier, and none in the other exercises.
 
-**One wheel up or down a step** (3 to 19 cm, from different angles), with whole runs scored, 870 iterations into that stage: 97.5% and 98.7% in
+**One wheel up or down a step** (3 to 19 cm, from different angles), with whole runs scored, 750 iterations into that stage: 97.5% and 98.7% in
 MuJoCo, 15 and 16 of 16 in Rapier, with realistic sensing and shoves. Everything earlier is still at 97% or better.
+At the end of the stage (2,000 iterations; `training/policies/basics.json`): 99.7% of 768 in MuJoCo, both step stages 100%, and 92 of 92 in Rapier over
+every stage tried, shoved and with realistic sensing, with no arm at 95% of its strength at any time. Unshoved, the hub shakes at 0.02 to 0.16 m/s² there.
 
 **It can't drive whole courses yet.** It failed every run of the floor pirouette, stairs, sill, platform and angled bar, where step 8's driver gets
 through the pirouette unshoved (3 of 3) and the sill (6 of 6). Those travel, turn and swing the arms fast at once, on two wheels. So
