@@ -442,6 +442,10 @@ lost in Rapier went at about 3.5 s, shoved or not. The run on 240 pirouettes goe
 **With 240 pirouettes**, 1,000 iterations on: 90.0% in MuJoCo and 9 of 10 in Rapier, shoved; 95.7% and 10 of 10 unshoved. Everything else is at 98% or
 better, lifts and single steps included.
 
+At the end of that run (2,500 iterations; now `training/policies/basics.json`) pirouettes are at 94.3% in MuJoCo and 10 of 10 in Rapier, shoved, and 100% and 10 of 10
+unshoved. One thing got worse: lifting while rolling fell from 100 to 92.6% in MuJoCo, with or without shoves. All of the unshoved failures are
+one held-back exercise, where the wheel sometimes lands early (12 of 30 tries, against none before). In Rapier, shoved: 92 of 94, one lost in each of placing and rolling lifts.
+
 **Places are now laid out in a square.** Adding bars and platforms made 441 places, 6 m apart in one row. The simulation blew up 277 times in 300 steps of
 4,096 robots, only in places from 257 on: 2.6 km out, 32-bit positions are a quarter of a millimetre apart. In a square around the origin (84 m at
 most) it never did. Earlier runs had no such warnings, but the yard of step 8 reaches 720 m (0.06 mm), so it may be worth laying out the same way.
