@@ -37,8 +37,9 @@ Updated 31 December 2026. Start here.
 
 It learns simple exercises first, on a flat floor (`docs/progress.md`, step 9). Standing, rolling, turning, shifting weight, lifting
 and placing a wheel, lifting one while rolling, and single steps are steady in both simulators. So are stepping through and
-pirouettes, both ways round, and crossing bars and platforms. It gets through 27 of 30 runs of the sill, low platform and angled bar courses, which
-it never trained on, but no stairs yet. Next: stairs.
+pirouettes, both ways round, and crossing bars and platforms. It gets through 47 of 50 runs of five
+whole courses it never trained on, stairs included, in Rapier. But it touches the steps in about half of stair runs: the plans leave 8 to 18 mm. Next:
+stairs without touching.
 
 ## Answered: the rule-based driver needs perfect senses
 

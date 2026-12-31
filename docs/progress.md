@@ -473,6 +473,14 @@ before bars and platforms. Up and down the stairs is still 0 of 10 each: it has 
 **Stairs drawn:** 160 climbs and 160 descents to train on, on 39 flights of 2 to 8 steps (rises of 100 to 200 mm, treads of 229 to 330 mm), at 45 to 100% of the planner's
 joint speeds; 12 of each for testing, on 18 other flights. Exercises share flights because each has up to 20 parts to collide with.
 
+**After 1,250 iterations on stairs** (now `training/policies/basics.json`), shoved, with realistic sensing: up 56.5% and down 63.7% in MuJoCo, from 0 and 1%. In Rapier it
+got through 11 of 12 each way, and 47 of 50 runs of the five whole courses (stairs 19 of 20), but those tests didn't count touching. MuJoCo ends a
+run at the first touch by anything but a tyre. Counted the same way, 13 of 24 stair runs in Rapier were clean, so the two agree. `research/basics.ts` and
+`research/pirouette.ts` now report both. It is mostly shins and forks on the steps. The plans pass them with 8 to 18 mm to spare, while the hub strays about 25 mm unshoved and 40 mm shoved.
+
+The bar and platform run's last checkpoint was worse than its 1,250th iteration (pirouettes 90 against 100%, platforms 89.5 against 95.8% in MuJoCo), so ends of runs aren't
+always the best: compare a few checkpoints.
+
 **Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 
 `tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 137 tests pass.

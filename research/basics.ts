@@ -27,7 +27,7 @@ const flex = parseFlex(process.env.FLEX), most = Number(process.env.SHOVE ?? 0.1
 type Lane = Omit<Exercise, 'reference'> & Exercise['reference'] & { at: [number, number] };
 const lanes = (file.lanes as Lane[]).filter((l) => stages.includes(l.stage)).filter((_, i) => i % parts === part);
 
-const rows: { stage: string; name: string; why: string; steps: number; shaking: number; tipping: number; pace: number; leave: number; leaving: number; far: number; strain: number }[] = [];
+const rows: { stage: string; name: string; why: string; steps: number; shaking: number; tipping: number; pace: number; leave: number; leaving: number; far: number; strain: number; bumps: Record<string, number>; bumped: string }[] = [];
 lanes.forEach((lane, index) => {
   const ref = { rate: lane.rate, from: lane.from, frames: lane.frames.map((f) => ({ ...f, p: [f.p[0] - lane.at[0], f.p[1] - lane.at[1], f.p[2]] as [number, number, number] })) };
   const course = courseOf(lane), first = ref.frames[0], dt = 1 / ref.rate;
@@ -38,7 +38,7 @@ lanes.forEach((lane, index) => {
   if (Math.hypot(...v) > 0.01) sim.push([v[0], v[1], 0]);
   const eyes = new Sensors(process.env.SENSE === 'perfect' ? ERRORLESS : REALISTIC, 1000 * part + index);
   const driver = new LearnedFollower(d, policy, ref, makeCourse(course).heightAt, lane.exit);
-  const row = { stage: lane.stage as string, name: lane.name, why: '', steps: 0, shaking: 0, tipping: 0, pace: 0, leave: 0, leaving: 0, far: 0, strain: 0 };
+  const row = { stage: lane.stage as string, name: lane.name, why: '', steps: 0, shaking: 0, tipping: 0, pace: 0, leave: 0, leaving: 0, far: 0, strain: 0, bumps: {} as Record<string, number>, bumped: '' };
   let last: number[] | null = null, a = (index * 7919 + part) >>> 0;
   const random = () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
   let shove = 0.8 + 2 * random();
@@ -61,6 +61,11 @@ lanes.forEach((lane, index) => {
     row.far = Math.max(row.far, away);
     if (sim.efforts.some((e) => Math.abs(e.yaw) >= 0.95 * STRENGTH.yaw || Math.abs(e.elbow) >= 0.95 * STRENGTH.elbow)) row.strain++;
     if (Math.abs(k - lane.exit.frame) <= 15) { row.leaving++; row.leave += Math.hypot(velocity[0] - lane.exit.velocity[0], velocity[1] - lane.exit.velocity[1]); }
+    // Knocks against anything but the ground under a tyre: training ends a run at the first, so they are counted apart.
+    for (const b of sim.bumps()) {
+      row.bumped ||= `${b.part} at ${(k * dt).toFixed(1)} s`;
+      row.bumps[b.part] = Math.max(row.bumps[b.part] ?? 0, Math.round(b.force));
+    }
     if (Math.max(Math.abs(body.pitch), Math.abs(body.roll)) > 0.5) row.why = 'fell';
     else if (away > 0.25 || Math.abs(wrap(want.yaw - body.yaw)) > 0.5) row.why = 'lost its place';
     else if (sim.pressing.some((p, leg) => p > 5 && want.lift[leg] > 0.03)) row.why = 'put a wheel down early';
@@ -75,7 +80,7 @@ if (!process.env.PART) console.log(summary(rows));
 function summary(all: typeof rows): string {
   return stages.map((s) => {
     const r = all.filter((x) => x.stage === s), sum = (f: (x: (typeof rows)[number]) => number) => r.reduce((t, x) => t + f(x), 0), n = Math.max(1, sum((x) => x.steps));
-    return `  ${s.padEnd(14)}${r.filter((x) => !x.why).length} of ${r.length}; shaking ${Math.sqrt(sum((x) => x.shaking) / n).toFixed(2)} m/s2, rocking ${(Math.sqrt(sum((x) => x.tipping) / n) * 57.3).toFixed(1)} deg/s, `
+    return `  ${s.padEnd(14)}${r.filter((x) => !x.why).length} of ${r.length}, ${r.filter((x) => !x.why && !x.bumped).length} without touching anything; shaking ${Math.sqrt(sum((x) => x.shaking) / n).toFixed(2)} m/s2, rocking ${(Math.sqrt(sum((x) => x.tipping) / n) * 57.3).toFixed(1)} deg/s, `
       + `speed off by ${(1000 * Math.sqrt(sum((x) => x.pace) / n)).toFixed(0)} mm/s, leaving ${((1000 * sum((x) => x.leave)) / Math.max(1, sum((x) => x.leaving))).toFixed(0)} mm/s off, at most ${(1000 * (r.map((x) => x.far).sort((p, q) => p - q)[r.length >> 1] ?? 0)).toFixed(0)} mm away, `
       + `arms strained ${((100 * sum((x) => x.strain)) / n).toFixed(1)}%${r.some((x) => x.why) ? `; ${r.filter((x) => x.why).map((x) => `${x.name.split(',')[0]}: ${x.why}`).join('; ')}` : ''}`;
   }).join('\n');

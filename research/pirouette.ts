@@ -81,7 +81,7 @@ function shoves(run: number) {
   return most > 0 ? out : [];
 }
 
-interface Outcome { ok: boolean; why: string; far: number; time: number; strain: number; steps: number; rms: number; shook: number }
+interface Outcome { ok: boolean; why: string; far: number; time: number; strain: number; steps: number; rms: number; shook: number; bumped: string }
 
 function drive(run: number, who: 'learned' | 'rules'): Outcome {
   const sim = new PhysicsSim(d, course, start, settings.motors, undefined, undefined, flex);
@@ -95,7 +95,7 @@ function drive(run: number, who: 'learned' | 'rules'): Outcome {
     (rules as any).last = (rules as any).target(s0);
   }
   const pushes = shoves(run);
-  let far = 0, strain = 0, steps = 0, rms = 0, shook = 0, shakes = 0, why = '';
+  let far = 0, strain = 0, steps = 0, rms = 0, shook = 0, shakes = 0, why = '', bumped = '';
   let before: number[] | null = null;
   let t = 0;
   const limit = (window[1] - window[0]) + (rules ? 6 : 0);
@@ -126,6 +126,8 @@ function drive(run: number, who: 'learned' | 'rules'): Outcome {
     far = Math.max(far, away);
     if (process.env.SHOW_FROM && t >= Number(process.env.SHOW_FROM)) console.log(`  ${t.toFixed(3)} frame ${k} hub ${body.p.map((x) => x.toFixed(3))} want ${want.p.map((x) => x.toFixed(3))} yaw ${body.yaw.toFixed(3)} want ${want.yaw.toFixed(3)} press ${sim.pressing.map((p) => p.toFixed(0)).join(' ')}`);
     if (process.env.SHOW && Math.abs(t - Math.round(t)) < dt / 2) console.log(`  ${who} ${t.toFixed(1)} s away ${(away * 1000).toFixed(0)} mm tilt ${(body.pitch * 57.3).toFixed(1)} ${(body.roll * 57.3).toFixed(1)} press ${sim.pressing.map((p) => p.toFixed(0)).join(' ')}`);
+    const knock = sim.bumps()[0];
+    if (knock) bumped ||= `${knock.part} at ${t.toFixed(1)} s`;
     if (Math.max(Math.abs(body.pitch), Math.abs(body.roll)) > 0.5) { why = `fell at ${t.toFixed(2)} s`; break; }
     if (learned && sim.pressing.some((p, leg) => p > 5 && want.lift[leg] > 0.03)) { why = `put a wheel down early at ${t.toFixed(2)} s`; break; }
     if (learned && (away > 0.25 || Math.abs(wrap(want.yaw - body.yaw)) > 0.5)) { why = `lost its place at ${t.toFixed(2)} s`; break; }
@@ -134,7 +136,7 @@ function drive(run: number, who: 'learned' | 'rules'): Outcome {
   if (!why && rules && rules.s < s1) why = 'too slow';
   if (!why && !sim.pressing.every((p) => p > 1)) why = 'not on three wheels at the end';
   sim.free();
-  return { ok: !why, why, far, time: t, strain, steps, rms, shook: shook / Math.max(1, shakes) };
+  return { ok: !why, why, far, time: t, strain, steps, rms, shook: shook / Math.max(1, shakes), bumped };
 }
 
 if (named) console.log(`${named}, never trained on: ${window[0].toFixed(1)} to ${window[1].toFixed(1)} s of its plan`);
@@ -149,7 +151,7 @@ for (const driver of who === 'both' ? ['learned', 'rules'] as const : [who]) {
   const ok = results.filter((r) => r.ok);
   const far = results.map((r) => r.far).sort((a, b) => a - b);
   const steps = results.reduce((s, r) => s + r.steps, 0);
-  console.log(`${driver}: got through ${ok.length} of ${runs}; furthest from the plan's hub: median ${(far[runs >> 1] * 1000).toFixed(0)} mm, worst ${(far[runs - 1] * 1000).toFixed(0)} mm; `
+  console.log(`${driver}: got through ${ok.length} of ${runs}, ${ok.filter((r) => !r.bumped).length} without touching anything; furthest from the plan's hub: median ${(far[runs >> 1] * 1000).toFixed(0)} mm, worst ${(far[runs - 1] * 1000).toFixed(0)} mm; `
     + `time ${(ok.reduce((s, r) => s + r.time, 0) / Math.max(1, ok.length)).toFixed(2)} s; arms at 95% of strength ${((100 * results.reduce((s, r) => s + r.strain, 0)) / steps).toFixed(1)}% of the time, `
     + `${driver === 'learned' ? `shaking ${Math.sqrt(results.reduce((s, r) => s + r.shook, 0) / runs).toFixed(2)} m/s2, ` : ''}rms ${Math.sqrt(results.reduce((s, r) => s + r.rms, 0) / steps / 3).toFixed(2)}`);
 }
