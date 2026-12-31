@@ -14,7 +14,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { COURSES } from '../src/core/courses';
 import { makeCourse, type Box, type Course } from '../src/core/course';
 import { defaultStairs } from '../src/core/stairs';
-import { LANE, LANES, SEEN, SPOTS, places, settleYard, yardPlans } from '../src/core/yard';
+import { LANE, LANES, SEEN, SPOTS, places, settleYard, yardPlans, type Which } from '../src/core/yard';
 import { readFileSync } from 'node:fs';
 import type { RobotDesign } from '../src/core/design';
 import { legPoints, mountAngle, type RobotState } from '../src/core/kinematics';
@@ -233,36 +233,41 @@ if (names.includes('Pirouette on the floor' as never)) {
 // The yard (src/core/yard.ts): every place's obstacles on one floor, each lane's reference, and the ground's height in each
 // place. Stepping through uses the version in src/core/through.json.
 const through = JSON.parse(readFileSync('src/core/through.json', 'utf8'));
-settleYard(strides, through);
-const lanes = yardPlans(strides, through);
-const yardStart = lanes[0].plan.poses[0].state;
-const shift = (frames: typeof lanes[0]['reference']['frames'], y: number) => frames.map((f) => ({ ...f, p: [f.p[0], f.p[1] + y, f.p[2]] }));
-const placeCourses: Course[] = Array.from({ length: places() }, (_, i) => LANES.find((l) => l.place === i)!.course);
-writeFileSync('training/models/yard.xml', mjcf(strides.design, yardStart, placeCourses, 'the training yard'));
-writeFileSync('training/models/yard-flex.xml', mjcf(strides.design, yardStart, placeCourses, 'the training yard, flexible', true));
-{
-  const meta = JSON.parse(readFileSync('training/models/robot.json', 'utf8'));
-  meta.starts.yard = yardStart;
-  writeFileSync('training/models/robot.json', JSON.stringify(meta, null, 1));
-}
-// The ground's height in each place, in its own frame, every HEIGHT_STEP from HEIGHT_FROM: millimetres as 16-bit integers,
-// place by place, x by x, y by y.
-const HEIGHT_STEP = 0.02, HEIGHT_FROM: [number, number] = [-7, -3], HEIGHT_SIZE: [number, number] = [600, 300];
-{
-  const grid = new Uint16Array(placeCourses.length * HEIGHT_SIZE[0] * HEIGHT_SIZE[1]);
-  let k = 0;
-  for (const c of placeCourses) {
-    const world = makeCourse(c);
-    for (let i = 0; i < HEIGHT_SIZE[0]; i++) for (let j = 0; j < HEIGHT_SIZE[1]; j++) {
-      grid[k++] = Math.round(1000 * Math.max(0, world.heightAt!(HEIGHT_FROM[0] + i * HEIGHT_STEP, HEIGHT_FROM[1] + j * HEIGHT_STEP)));
-    }
+/** Writes one yard: the training yard as yard.*, the test yard as yard-test.*. */
+function writeYard(which: Which, name: string): string {
+  settleYard(strides, through, which);
+  const lanes = yardPlans(strides, through);
+  const yardStart = lanes[0].plan.poses[0].state;
+  const shift = (frames: typeof lanes[0]['reference']['frames'], y: number) => frames.map((f) => ({ ...f, p: [f.p[0], f.p[1] + y, f.p[2]] }));
+  const placeCourses: Course[] = Array.from({ length: places() }, (_, i) => LANES.find((l) => l.place === i)!.course);
+  writeFileSync(`training/models/${name}.xml`, mjcf(strides.design, yardStart, placeCourses, which === 'train' ? 'the training yard' : 'the test yard'));
+  writeFileSync(`training/models/${name}-flex.xml`, mjcf(strides.design, yardStart, placeCourses, which === 'train' ? 'the training yard, flexible' : 'the test yard, flexible', true));
+  {
+    const meta = JSON.parse(readFileSync('training/models/robot.json', 'utf8'));
+    meta.starts[name] = yardStart;
+    writeFileSync('training/models/robot.json', JSON.stringify(meta, null, 1));
   }
-  writeFileSync('training/models/yard-heights.bin', new Uint8Array(grid.buffer));
+  // The ground's height in each place, in its own frame, every HEIGHT_STEP from HEIGHT_FROM: millimetres as 16-bit integers,
+  // place by place, x by x, y by y.
+  const HEIGHT_STEP = 0.02, HEIGHT_FROM: [number, number] = [-7, -3], HEIGHT_SIZE: [number, number] = [600, 300];
+  {
+    const grid = new Uint16Array(placeCourses.length * HEIGHT_SIZE[0] * HEIGHT_SIZE[1]);
+    let k = 0;
+    for (const c of placeCourses) {
+      const world = makeCourse(c);
+      for (let i = 0; i < HEIGHT_SIZE[0]; i++) for (let j = 0; j < HEIGHT_SIZE[1]; j++) {
+        grid[k++] = Math.round(1000 * Math.max(0, world.heightAt!(HEIGHT_FROM[0] + i * HEIGHT_STEP, HEIGHT_FROM[1] + j * HEIGHT_STEP)));
+      }
+    }
+    writeFileSync(`training/models/${name}-heights.bin`, new Uint8Array(grid.buffer));
+  }
+  const roundAll = (x: unknown): unknown => (typeof x === 'number' ? Number(x.toPrecision(7)) : Array.isArray(x) ? x.map(roundAll) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, roundAll(v)])) : x);
+  writeFileSync(`training/models/${name}.json`, JSON.stringify(roundAll({
+    note: 'Made by tools/mjcf.ts from src/core/yard.ts; don\'t edit.', through, laneWidth: LANE,
+    heights: { file: `${name}-heights.bin`, from: HEIGHT_FROM, step: HEIGHT_STEP, size: HEIGHT_SIZE, places: placeCourses.length, spots: SPOTS, seen: SEEN },
+    lanes: LANES.map((lane, i) => ({ name: lane.name, through: lane.through, place: lane.place, ...lanes[i].reference, frames: shift(lanes[i].reference.frames, lane.place * LANE) })),
+  })));
+  return `${name}: ${LANES.length} lanes in ${placeCourses.length} places, ${lanes.reduce((n, l) => n + l.reference.frames.length, 0)} frames`;
 }
-const roundAll = (x: unknown): unknown => (typeof x === 'number' ? Number(x.toPrecision(7)) : Array.isArray(x) ? x.map(roundAll) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, roundAll(v)])) : x);
-writeFileSync('training/models/yard.json', JSON.stringify(roundAll({
-  note: 'Made by tools/mjcf.ts from src/core/yard.ts; don\'t edit.', through, laneWidth: LANE,
-  heights: { file: 'yard-heights.bin', from: HEIGHT_FROM, step: HEIGHT_STEP, size: HEIGHT_SIZE, places: placeCourses.length, spots: SPOTS, seen: SEEN },
-  lanes: LANES.map((lane, i) => ({ name: lane.name, through: lane.through, place: lane.place, ...lanes[i].reference, frames: shift(lanes[i].reference.frames, lane.place * LANE) })),
-})));
-console.log(`wrote ${names.length} models and the yard (${LANES.length} lanes in ${placeCourses.length} places, ${lanes.reduce((n, l) => n + l.reference.frames.length, 0)} frames) to training/models`);
+const yards = [writeYard('test', 'yard-test'), writeYard('train', 'yard')];
+console.log(`wrote ${names.length} models and the yards (${yards.join('; ')}) to training/models`);

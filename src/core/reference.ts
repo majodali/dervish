@@ -45,6 +45,14 @@ export function sAt(plan: Plan, t: number): number {
   return a.s + (b.s - a.s) * f;
 }
 
+/** The stretch of a stepping plan that a driver follows, in seconds: from a second before it first steps until half a second
+ *  after the plan has stopped. Lanes used to end a second after the last step, still rolling, and drivers learned to drift off
+ *  there: the run was over before it cost them anything. */
+export function stretch(plan: Plan): [number, number] {
+  const first = planAt(plan, plan.stepping[0][0]).time;
+  return [Math.max(0, first - 1), plan.poses[plan.poses.length - 1].time + 0.5];
+}
+
 /** The plan from `from` to `to` seconds, `rate` frames a second. */
 export function reference(plan: Plan, from: number, to: number, rate = 120): Reference {
   const dt = 1 / rate;

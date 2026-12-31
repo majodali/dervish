@@ -6,8 +6,8 @@
  */
 import { COURSES } from './courses';
 import type { Course } from './course';
-import { makePlan, planAt, type Plan } from './plan';
-import { PIROUETTE, reference, type Reference } from './reference';
+import { makePlan, type Plan } from './plan';
+import { PIROUETTE, reference, stretch, type Reference } from './reference';
 import { defaultStairs } from './stairs';
 import type { StrideSet, ThroughParams } from './strides';
 import { topEdge } from './course';
@@ -35,8 +35,12 @@ const HAND: Draft[] = [
 ];
 
 /** How many random obstacles, and random flights of stairs, besides the hand-made lanes. */
-export const VARIED = 24;
-export const FLIGHTS = 24;
+export const VARIED = 64;
+export const FLIGHTS = 48;
+/** The test yard: random obstacles and flights drawn with other seeds and never trained on, to measure how well a driver
+ *  copes with courses it hasn't seen. It has no hand-made lanes. */
+export const TEST_VARIED = 24;
+export const TEST_FLIGHTS = 16;
 
 /** A small seeded generator (mulberry32), so the yard is the same every time it is written. */
 function random(seed: number): () => number {
@@ -51,12 +55,12 @@ function random(seed: number): () => number {
 
 /** Obstacles drawn at random: platforms 40 to 200 mm high and bars 20 to 120 mm, turned up to about 30° and approached
  *  at up to about 10° off square. The courses in courses.ts are kept out, to test on. */
-function obstacles(n: number): Draft[] {
-  const r = random(7);
+function obstacles(n: number, seed = 7): Draft[] {
+  const r = random(seed);
   const u = (lo: number, hi: number) => lo + (hi - lo) * r();
   const out: Draft[] = [];
   while (out.length < n) {
-    const yaw = u(-0.55, 0.55), side = u(-0.35, 0.35), drift = u(-0.4, 0.4);
+    const yaw = u(-0.55, 0.55), side = u(-0.4, 0.4), drift = u(-0.55, 0.55);
     const course: Course = r() < 0.55
       ? (() => {
           const height = u(0.04, 0.2), size = u(1.1, 1.6);
@@ -64,7 +68,7 @@ function obstacles(n: number): Draft[] {
         })()
       : (() => {
           const height = u(0.02, 0.12), depth = u(0.03, 0.1);
-          return { stairs, boxes: [{ x: -2, y: 0, depth, width: 1.2, height, yaw }], path: [[-3.6, side], [-0.6, side + drift * 0.7]] };
+          return { stairs, boxes: [{ x: -2, y: 0, depth, width: u(0.9, 1.3), height, yaw }], path: [[-3.6, side], [-0.6, side + drift]] };
         })();
     const b = course.boxes[0];
     out.push({ name: `${b.depth > 0.5 ? 'Platform' : 'Bar'} ${Math.round(b.height * 1000)} mm, turned ${Math.round((yaw * 180) / Math.PI)}°`, course, through: true });
@@ -72,14 +76,14 @@ function obstacles(n: number): Draft[] {
   return out;
 }
 
-/** Flights of stairs drawn at random: rises of 100 to 200 mm, treads of 229 to 330 mm, two to five risers, 0.8 to 1.2 m
+/** Flights of stairs drawn at random: rises of 100 to 200 mm, treads of 229 to 330 mm, two to eight risers, 0.8 to 1.2 m
  *  wide, walls on either side or none; each climbed and descended, coming from a little to one side. */
-function flights(n: number): Draft[][] {
-  const r = random(11);
+function flights(n: number, seed = 11): Draft[][] {
+  const r = random(seed);
   const u = (lo: number, hi: number) => lo + (hi - lo) * r();
   const out: Draft[][] = [];
   while (out.length < n) {
-    const s = { ...defaultStairs(), rise: u(0.1, 0.2), run: u(0.229, 0.33), risers: 2 + Math.floor(r() * 4), width: u(0.8, 1.2), wallLeft: r() < 0.5, wallRight: r() < 0.5 };
+    const s = { ...defaultStairs(), rise: u(0.1, 0.2), run: u(0.229, 0.33), risers: 2 + Math.floor(r() * 7), width: u(0.8, 1.2), wallLeft: r() < 0.5, wallRight: r() < 0.5 };
     const top = topEdge(s);
     const name = `${s.risers} steps of ${Math.round(s.rise * 1000)} by ${Math.round(s.run * 1000)} mm`;
     const [a, b, c, e] = [u(-0.3, 0.3), u(-0.3, 0.3), u(-0.3, 0.3), u(-0.3, 0.3)];
@@ -94,26 +98,32 @@ function flights(n: number): Draft[][] {
 /** Every lane, each with its place: the hand-made ones, then candidates for the random ones (twice as many as wanted;
  *  settleYard keeps those that plan cleanly). */
 export const LANES: Lane[] = [];
-const CANDIDATES = { obstacles: obstacles(VARIED * 2), flights: flights(FLIGHTS * 2) };
+/** Which yard LANES holds: the training yard, or the test yard (see TEST_VARIED). */
+export type Which = 'train' | 'test';
+const YARDS = {
+  train: { hand: HAND, varied: VARIED, flights: FLIGHTS, obstacles: obstacles(VARIED * 2), pairs: flights(FLIGHTS * 2) },
+  test: { hand: [] as Draft[], varied: TEST_VARIED, flights: TEST_FLIGHTS, obstacles: obstacles(TEST_VARIED * 2, 107), pairs: flights(TEST_FLIGHTS * 2, 111) },
+};
 function place(groups: Draft[][]) {
   LANES.length = 0;
   groups.forEach((group, i) => group.forEach((lane) => LANES.push({ ...lane, place: i })));
 }
-place([...HAND.map((l) => [l]), ...CANDIDATES.obstacles.slice(0, VARIED).map((l) => [l]), ...CANDIDATES.flights.slice(0, FLIGHTS)]);
+place([...HAND.map((l) => [l]), ...YARDS.train.obstacles.slice(0, VARIED).map((l) => [l]), ...YARDS.train.pairs.slice(0, FLIGHTS)]);
 
 /** How many places the yard has. */
 export const places = () => Math.max(...LANES.map((l) => l.place)) + 1;
 
 /** Keeps the first random obstacles and flights that the given strides and stepping plan cleanly, with no pose that has a
  *  problem (every lane of a flight). */
-export function settleYard(set: StrideSet, through: ThroughParams): void {
+export function settleYard(set: StrideSet, through: ThroughParams, which: Which = 'train'): void {
+  const y = YARDS[which];
   const clean = (l: Draft) => {
     const plan = makePlan(l.course, l.through ? { ...set, through } : set);
     return !plan.problems.length && plan.stepping.length > 0 && plan.poses.every((p) => !p.problems.length);
   };
-  const obs = CANDIDATES.obstacles.filter(clean).slice(0, VARIED).map((l) => [l]);
-  const fl = CANDIDATES.flights.filter((g) => g.every(clean)).slice(0, FLIGHTS);
-  place([...HAND.map((l) => [l]), ...obs, ...fl]);
+  const obs = y.obstacles.filter(clean).slice(0, y.varied).map((l) => [l]);
+  const fl = y.pairs.filter((g) => g.every(clean)).slice(0, y.flights);
+  place([...y.hand.map((l) => [l]), ...obs, ...fl]);
 }
 
 /** A course moved to a place in the yard. */
@@ -128,7 +138,7 @@ export function inYard(i: number): Course {
 }
 
 /** Each lane's plan, on its own course (not moved into the yard: the planner's floor, like Rapier's, is only 6 m wide), and the
- *  stretch of it learned: from a second before it first steps to a second after it last does. Moved into the yard, every
+ *  stretch of it learned: from a second before it first steps until it has stopped (`stretch`). Moved into the yard, every
  *  point of a lane's plan is LANE times its place further to the left. */
 export function yardPlans(set: StrideSet, through: ThroughParams): { plan: Plan; reference: Reference }[] {
   return LANES.map((_, i) => yardPlan(i, set, through));
@@ -139,11 +149,7 @@ export function yardPlan(i: number, set: StrideSet, through: ThroughParams): { p
   const plan = makePlan(lane.course, lane.through ? { ...set, through } : set);
   if (plan.problems.length) throw new Error(`${lane.name}: ${plan.problems[0]}`);
   if (lane.name === 'Pirouette on the floor') return { plan, reference: reference(plan, PIROUETTE[0], PIROUETTE[1]) };
-  const at = (s: number) => planAt(plan, s).time;
-  const end = plan.poses[plan.poses.length - 1].time;
-  const from = Math.max(0, at(plan.stepping[0][0]) - 1);
-  const to = Math.min(end, at(plan.stepping[plan.stepping.length - 1][1]) + 1);
-  return { plan, reference: reference(plan, from, to) };
+  return { plan, reference: reference(plan, ...stretch(plan)) };
 }
 
 /** Where the ground's height is sampled around each wheel, in the body's frame (x ahead, y left), m. */

@@ -34,6 +34,8 @@ COURSE = "pirouette-on-the-floor"
 AHEAD = (0, 30, 60)
 # How far from its place the hub may get, m, and its heading, rad, before the run counts as lost.
 LOST, ASTRAY = 0.25, 0.5
+# Falls are counted by stretches of this many frames, and fade by this much each step (see `focus`).
+BIN, FADE = 60, 0.9995
 # A wheel the plan has this far up, m, that presses on the floor has come down where it shouldn't.
 UP = 0.03
 
@@ -48,7 +50,7 @@ class Pirouette(Balance):
     """A vectorised environment in rsl-rl's form. Shares Balance's sensing, shoves, contacts, motors and springs."""
 
     def __init__(self, num_envs=4096, device="cuda", seed=1, shove=0.15, sensing=(0.0, 1.5), delay=(0, 2), randomise=True,
-                 flex=True, stiff=STIFF, play=PLAY, from_start=0.3, course=COURSE, reference="pirouette.json", lanes=None, weights=None, see_ground=True):
+                 flex=True, stiff=STIFF, play=PLAY, from_start=0.3, course=COURSE, reference="pirouette.json", lanes=None, weights=None, see_ground=True, focus=0.0):
         self.num_envs, self.device = num_envs, device
         self.shove_most, self.sensing_range, self.delay_range, self.randomise = shove, sensing, delay, randomise
         self.stiff_range, self.play_range, self.from_start = stiff, play, from_start
@@ -72,6 +74,12 @@ class Pirouette(Balance):
         self.offset = t(np.cumsum([0] + sizes[:-1]), torch.long)
         self.first_of = torch.repeat_interleave(self.offset, self.length)
         self.end_of = self.first_of + torch.repeat_interleave(self.length, self.length) - 1
+        # `focus`: of the runs that start partway, the share that start shortly before somewhere robots fall often. Falls and time
+        # spent are counted for each stretch of BIN frames, older ones fading.
+        self.focus = focus
+        self.lane_of = torch.repeat_interleave(torch.arange(len(sizes), device=dev), self.length)
+        self.falls = torch.zeros(len(f) // BIN + 1, device=dev)
+        self.spent = torch.zeros_like(self.falls)
         self.ref_p = t([x["p"] for x in f])
         self.ref_yaw = t([x["yaw"] for x in f])
         self.ref_joints = t([x["joints"] for x in f])          # T, 3, 4
@@ -196,11 +204,21 @@ class Pirouette(Balance):
             return
         self.reset_mask.copy_(done)
         mjw.reset_data(self.m, self.d, reset=self.wp_mask)
-        # Somewhere along the plan, or at its start; never in its last two seconds.
+        # Somewhere along the plan, or at its start; never in its last half second.
         lane = torch.multinomial(self.lane_weights, k, replacement=True, generator=self.gen)
-        self.lane[ids] = lane
-        at = (self._u(k) * (self.length[lane] - 2 * RATE).clamp(min=1)).long()
+        at = (self._u(k) * (self.length[lane] - RATE // 2).clamp(min=1)).long()
+        if self.focus > 0:
+            # How likely a robot is to fall in each stretch; capped, so that a hopeless one doesn't take every start.
+            risk = (self.falls / (self.spent / BIN + 1)).clamp(max=0.3) + 1e-4
+            where = torch.multinomial(risk, k, replacement=True, generator=self.gen) * BIN + (self._u(k) * BIN).long()
+            where = where.clamp(max=self.frames - 1)
+            near = self.lane_of[where]
+            early = (where - self.offset[near] - ((0.25 + 1.75 * self._u(k)) * RATE).long()).clamp(min=0)
+            early = torch.minimum(early, self.length[near] - RATE // 2)
+            pick = self._u(k) < self.focus
+            lane, at = torch.where(pick, near, lane), torch.where(pick, early, at)
         at = torch.where(self._u(k) < self.from_start, torch.zeros_like(at), at)
+        self.lane[ids] = lane
         self.start[ids] = at
         self.episode_length_buf[ids] = 0
         g = self.offset[lane] + at
@@ -439,6 +457,11 @@ class Pirouette(Balance):
         # A robot whose simulation broke has fallen; what its terms came to doesn't count.
         reward = torch.where(torch.isfinite(reward), reward, torch.full_like(reward, -50.0 / 3))
         done = fallen | timeout
+        if self.focus > 0:
+            self.falls *= FADE
+            self.spent *= FADE
+            self.falls.index_add_(0, k // BIN, fallen.float())
+            self.spent.index_add_(0, k // BIN, torch.ones_like(tilt))
         extras = {"time_outs": timeout & ~fallen, "log": self._log(r, truth, fallen, done, away)}
         if done.any():
             self.reset_where(done)

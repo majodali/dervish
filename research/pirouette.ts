@@ -21,7 +21,7 @@ import { LearnedFollower, type Policy } from '../src/core/learned';
 import { STRENGTH, defaultSettings } from '../src/core/motors';
 import { PhysicsSim } from '../src/core/physics-sim';
 import { makePlan, planAt } from '../src/core/plan';
-import { PIROUETTE, reference, sAt } from '../src/core/reference';
+import { PIROUETTE, reference, sAt, stretch } from '../src/core/reference';
 import { ERRORLESS, Sensors, parseSensing } from '../src/core/sensing';
 import { strides } from '../src/core/stride-set';
 import { initCollision } from '../src/core/validate';
@@ -43,13 +43,14 @@ const through = JSON.parse(readFileSync('src/core/through.json', 'utf8'));
 const { plan, reference: ref } = named ? steppingThrough(course as never) : lane === null
   ? (() => { const p = makePlan(course as never, strides); return { plan: p, reference: reference(p, PIROUETTE[0], PIROUETTE[1]) }; })()
   : yardPlan(lane, strides, through);
-/** A course stepped through, from a second before the first step to a second after the last, as in the yard. */
+/** A course stepped through, from a second before the first step until it has stopped, as in the yard. */
 function steppingThrough(c: Course) {
   const p = makePlan(c, { ...strides, through });
   if (p.problems.length) throw new Error(p.problems[0]);
   const at = (s: number) => planAt(p, s).time;
-  const from = Math.max(0, at(p.stepping[0][0]) - 1), to = Math.min(p.poses[p.poses.length - 1].time, at(p.stepping[p.stepping.length - 1][1]) + 1);
-  return { plan: p, reference: reference(p, from, to) };
+  const [from, stopped] = stretch(p);
+  // CUT=1: end a second after the last step, still rolling, as before 30 December 2026.
+  return { plan: p, reference: reference(p, from, process.env.CUT ? Math.min(stopped - 0.5, at(p.stepping[p.stepping.length - 1][1]) + 1) : stopped) };
 }
 const window = [ref.from, ref.from + (ref.frames.length - 1) / ref.rate];
 const [s0, s1] = window.map((t) => sAt(plan, t));
@@ -84,7 +85,7 @@ interface Outcome { ok: boolean; why: string; far: number; time: number; strain:
 function drive(run: number, who: 'learned' | 'rules'): Outcome {
   const sim = new PhysicsSim(d, course, start, settings.motors, undefined, undefined, flex);
   const eyes = new Sensors(who === 'learned' ? learnedSensing : rulesSensing, seed * 1000 + run);
-  const learned = who === 'learned' ? new LearnedFollower(d, policy, ref, makeCourse(course as Course).heightAt) : null;
+  const learned = who === 'learned' ? new LearnedFollower(d, policy, ref, makeCourse(process.env.SENSE_NO_STAIRS ? { ...(course as Course), stairs: { ...(course as Course).stairs, risers: 0 } } : course as Course).heightAt) : null;
   const rules = who === 'rules' ? new PlanDriver(d, settings, plan, true) : null;
   if (rules) {
     if (process.env.STEADY) rules.steady = Number(process.env.STEADY);
@@ -99,6 +100,12 @@ function drive(run: number, who: 'learned' | 'rules'): Outcome {
   while (t < limit) {
     if (pushes.length && t >= pushes[0].at) sim.push(pushes.shift()!.push);
     const seen = eyes.read(sim.senses(), dt, sim.pressing);
+    if (learned && process.env.DUMP && process.env.DUMP.split(',').map(Number).includes(learned.frame)) {
+      const o = (learned as any).observe(seen) as number[];
+      const z = o.map((x, i) => (x - policy.mean[i]) / policy.std[i]);
+      console.log(`  dump frame ${learned.frame}: big ${z.map((v, i) => [i, v] as const).filter(([, v]) => Math.abs(v) > 3).map(([i, v]) => i + ':' + v.toFixed(1)).join(' ')}`);
+      console.log(`    ground ${[0, 1, 2].map((l) => o.slice(69 + 9 * l, 78 + 9 * l).map((x) => (x * 1000).toFixed(0)).join(' ')).join(' | ')}`);
+    }
     const k = learned ? learned.frame : 0;
     sim.step(learned ? learned.act(seen) : rules!.act(seen, dt), dt);
     t += dt;
@@ -109,6 +116,7 @@ function drive(run: number, who: 'learned' | 'rules'): Outcome {
     const want = learned ? ref.frames[Math.min(k + 1, ref.frames.length - 1)] : { p: rules!.expected.p, yaw: rules!.expected.yaw, lift: planAt(plan, rules!.s).feet.map((f) => (f.planted ? 0 : 1)) };
     const away = Math.hypot(body.p[0] - want.p[0], body.p[1] - want.p[1]);
     far = Math.max(far, away);
+    if (process.env.SHOW_FROM && t >= Number(process.env.SHOW_FROM)) console.log(`  ${t.toFixed(3)} frame ${k} hub ${body.p.map((x) => x.toFixed(3))} want ${want.p.map((x) => x.toFixed(3))} yaw ${body.yaw.toFixed(3)} want ${want.yaw.toFixed(3)} press ${sim.pressing.map((p) => p.toFixed(0)).join(' ')}`);
     if (process.env.SHOW && Math.abs(t - Math.round(t)) < dt / 2) console.log(`  ${who} ${t.toFixed(1)} s away ${(away * 1000).toFixed(0)} mm tilt ${(body.pitch * 57.3).toFixed(1)} ${(body.roll * 57.3).toFixed(1)} press ${sim.pressing.map((p) => p.toFixed(0)).join(' ')}`);
     if (Math.max(Math.abs(body.pitch), Math.abs(body.roll)) > 0.5) { why = `fell at ${t.toFixed(2)} s`; break; }
     if (learned && sim.pressing.some((p, leg) => p > 5 && want.lift[leg] > 0.03)) { why = `put a wheel down early at ${t.toFixed(2)} s`; break; }

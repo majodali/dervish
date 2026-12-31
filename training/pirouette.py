@@ -88,6 +88,7 @@ if __name__ == "__main__":
     ap.add_argument("what", choices=["train", "test"])
     ap.add_argument("policy", nargs="?")
     ap.add_argument("--yard", action="store_true")
+    ap.add_argument("--yard-name", default="yard", help="which yard: yard (training) or yard-test (never trained on)")
     ap.add_argument("--lanes")
     ap.add_argument("--weights", help="how often each lane is chosen in training, comma-separated")
     ap.add_argument("--iterations", type=int, default=3000)
@@ -96,11 +97,12 @@ if __name__ == "__main__":
     ap.add_argument("--rigid", action="store_true")
     ap.add_argument("--wide", action="store_true", help="the larger network (WIDE)")
     ap.add_argument("--kl", type=float, help="smaller steps for each update (PPO's desired KL, 0.01 by default)")
+    ap.add_argument("--focus", type=float, default=0.0, help="in training, the share of runs starting partway that start shortly before where robots fall most")
     ap.add_argument("--blind", action="store_true", help="without the ground's height, for policies made before it")
     ap.add_argument("--sweep", action="store_true")
     a = ap.parse_args()
     flex = not a.rigid
-    where = dict(YARD) if a.yard else {}
+    where = dict(course=a.yard_name, reference=f"{a.yard_name}.json") if a.yard else {}
     if a.blind:
         where["see_ground"] = False
     if a.lanes:
@@ -109,6 +111,8 @@ if __name__ == "__main__":
     if a.what == "train":
         if a.weights:
             where["weights"] = [float(x) for x in a.weights.split(",")]
+        if a.focus:
+            where["focus"] = a.focus
         train(a.iterations, a.envs, a.resume, flex, where, policy, a.wide, a.kl)
     else:
         act = load_policy(policy)

@@ -15,7 +15,7 @@ import { RobotSim } from '../core/robot-sim';
 import { strides } from '../core/stride-set';
 import { initCollision, validate, type Report } from '../core/validate';
 import { LearnedBalancer, LearnedFollower, balancePose, type Policy } from '../core/learned';
-import { PIROUETTE, reference, sAt } from '../core/reference';
+import { PIROUETTE, reference, sAt, stretch } from '../core/reference';
 import { makePlan } from '../core/plan';
 import { REALISTIC, Sensors } from '../core/sensing';
 import { DRAFT_FLEX } from '../core/flex';
@@ -118,11 +118,12 @@ function restart() {
     driver = new PlanDriver(design, settings, plan, options.weight);
     learned = null;
     if (options.pirouette && options.weight && learnable()) {
-      // The learned driver (training/pirouette.py --yard) follows the plan from a second before it first steps to a second after
-      // it last does, as it learned to; the floor pirouette from shortly before the first wheel lifts.
+      // The learned driver (training/pirouette.py --yard) follows the plan from a second before it first steps until it has
+      // stopped; the step 7 driver only to a second after the last step, as it learned to; the floor pirouette from shortly
+      // before the first wheel lifts.
       const floor = options.course === 'Pirouette on the floor' && !options.through;
       const at = (s: number) => planAt(plan!, s).time;
-      const [from, to] = floor ? PIROUETTE : [Math.max(0, at(plan.stepping[0][0]) - 1), Math.min(plan.poses[plan.poses.length - 1].time, at(plan.stepping[plan.stepping.length - 1][1]) + 1)];
+      const [from, to] = floor ? PIROUETTE : !known() ? stretch(plan) : [Math.max(0, at(plan.stepping[0][0]) - 1), Math.min(plan.poses[plan.poses.length - 1].time, at(plan.stepping[plan.stepping.length - 1][1]) + 1)];
       const start = planAt(plan, sAt(plan, from)).state;
       sim = new PhysicsSim(design, reality(), start, settings.motors, undefined, undefined, options.flex ? DRAFT_FLEX : undefined);
       const ref = reference(plan, from, to);
