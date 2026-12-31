@@ -457,6 +457,19 @@ crossed by stepping through passed, and all six crossed by pirouetting failed, e
 running a climb backwards: it turns the other way, takes the legs in the other order, and points the wheels the other way. No pirouette on the floor or over a bar does that,
 so the only practice was in 68 platform crossings. A new stage, "pirouette back", adds 240 on the bare floor (`backwards` in `src/core/exercises.ts`), starting with any leg.
 
+**With those, after 1,250 iterations** (now `training/policies/basics.json`), on held-back exercises:
+
+| | MuJoCo, shoved | Rapier, shoved | Unshoved, both |
+|---|---|---|---|
+| Cross a platform | 95.8% | 10 of 12 | all |
+| Cross a bar | 94.1% | 11 of 12 | all |
+| Pirouette back | 100% | 10 of 10 | all |
+| Pirouette | 100% | 9 of 10 | all |
+| Everything | 99.0% of 768 | 104 of 108 | all |
+
+**Whole courses it never trained on,** in Rapier, shoved, with realistic sensing and flexing parts: door sill 10 of 10, low platform 8 of 10, angled bar 9 of 10. All were 0 of 10
+before bars and platforms. Up and down the stairs is still 0 of 10 each: it has never seen stairs. They are next.
+
 **Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 
 `tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 137 tests pass.
