@@ -116,7 +116,7 @@ describe('learned driver', () => {
       f.frame = r.frame;
       // What it remembers: the last two body readings, which wheels touch, and its last actions.
       Object.assign(f, { history: [r.obs.slice(7, 14), r.obs.slice(14, 21)], actions: r.obs.slice(36, 54) });
-      return f.observe({ body: r.body as never, legs, touching: r.obs.slice(33, 36).map(Boolean) as never, velocity: r.velocity as never, tipping: r.tipping as never });
+      return f.observe({ body: r.body as never, legs, touching: r.obs.slice(33, 36).map(Boolean) as never, velocity: r.velocity as never, tipping: r.tipping as never, effort: r.effort as never });
     };
     // Training reads the ground from a grid, so within a cell of an edge it sees a height between the two levels.
     const near = (pick: (...h: number[]) => number) => (x: number, y: number) =>

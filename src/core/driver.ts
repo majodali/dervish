@@ -22,6 +22,8 @@ export interface Senses {
   velocity: Vec3;
   /** How fast it is tipping, about the world's x and y, rad/s. */
   tipping: [number, number];
+  /** How hard each leg's yaw and elbow motors are working, N m, as their controllers know from their current. */
+  effort?: [number, number][];
 }
 
 export interface LegCommand {

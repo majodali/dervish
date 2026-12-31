@@ -9,6 +9,7 @@ import type { RobotDesign } from './design';
 import { footPose, legPoints, mountAngle, type RobotState } from './kinematics';
 import { SEEN, SPOTS } from './yard';
 import { wrap } from './math';
+import { STRENGTH } from './motors';
 import type { Plan } from './plan';
 import type { Exit } from './exercises';
 import type { Reference } from './reference';
@@ -148,6 +149,12 @@ export class LearnedFollower implements Driver {
     return s.legs.flatMap((j, leg) => { const a = mountAngle(this.design, leg) + j.yaw + j.elbow + j.steer; return [Math.cos(a), Math.sin(a)]; });
   }
 
+  /** How hard the arms' motors are working, as shares of their strength: without it, it can't tell that its legs are pushing
+   *  against each other through the floor. */
+  private working(s: Senses): number[] {
+    return s.legs.flatMap((_, leg) => { const [yaw, elbow] = s.effort?.[leg] ?? [0, 0]; return [yaw / STRENGTH.yaw, elbow / STRENGTH.elbow]; });
+  }
+
   /** The next two seconds of the plan, and the goal: the speed, direction and turning to leave with, when, and the wheels' places then. */
   private lookAhead(yaw: number): number[] {
     if (!this.exit) throw new Error('This policy sees its goal: give LearnedFollower the exit');
@@ -176,7 +183,7 @@ export class LearnedFollower implements Driver {
       ...heading(yaw, [now.p[0] - s.body.p[0], now.p[1] - s.body.p[1]]),
       wrap(now.yaw - yaw),
     ];
-    const out = [...body, ...this.history.flat(), ...off, ...s.touching.map(Number), ...this.actions, ...plan, ...(this.policy.sees ? [...this.lookAhead(yaw), ...this.pointing(s)] : [])];
+    const out = [...body, ...this.history.flat(), ...off, ...s.touching.map(Number), ...this.actions, ...plan, ...(this.policy.sees ? [...this.lookAhead(yaw), ...this.pointing(s), ...this.working(s)] : [])];
     if (this.policy.mean.length > out.length) {
       // The ground's height at SPOTS around each wheel, turned with the body, above the wheel's bottom (as training/dervish/pirouette.py).
       if (!this.ground) throw new Error('This policy senses the ground: give LearnedFollower the ground height');

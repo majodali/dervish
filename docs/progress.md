@@ -368,7 +368,7 @@ nearly all the time.
 
 **The exercises** (`src/core/exercises.ts`, `npm run basics`), in order: stand, roll, turn, shift weight, lift a wheel, put a
 wheel somewhere else, lift one while rolling, then one wheel up or down a single step from different angles. Rolling ones mostly
-end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 764 to train on
+end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 844 to train on
 and 94 others for testing.
 
 **The driver** (`training/dervish/follower.py`, `training/basics.py`) differs from step 8's:
@@ -398,6 +398,11 @@ and 94 others for testing.
 In Rapier, unshoved with perfect sensing, the hub shakes at 0.03 to 0.19 m/s². The step 8 driver shook at 1.3 to 1.4 on the
 floor pirouette, a harder manoeuvre, so the two can't be compared directly yet.
 
-Not solved: in Rapier an arm is at 95% of its strength 9% of the time when rolling, mostly in quick changes of direction.
+**Lifting a wheel while rolling** also works (99.6% in MuJoCo, 12 of 12 in Rapier), but there an arm was at 95% of its strength 35 to 40%
+of the time, against under 2% in MuJoCo. The plan needs 6% at most: the legs push against each other through the floor.
+- MuJoCo's wheels crept sideways under load, which let that relax. With firm grip (elliptic friction cones, `impratio` 10) the same
+  driver strains 34 to 37% of the time there too. Training now uses firm grip (`grip` in `follower.py`).
+- 800 more iterations with firm grip took it off weight shifts but not off rolling lifts. The driver couldn't tell it was
+  straining, so it now also senses how hard its arms' motors work, as their controllers know from their current. Being trained.
 
 `tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 135 tests pass.

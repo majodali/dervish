@@ -34,6 +34,6 @@ if __name__ == "__main__":
         frames = {n: {**lane["frames"][n], "p": [lane["frames"][n]["p"][0], lane["frames"][n]["p"][1] - aside, lane["frames"][n]["p"][2]]} for n in need}
         seen.append({"stage": lane["stage"], "rate": lane["rate"], "count": last + 1, "frame": k, "frames": frames, "exit": lane["exit"], "boxes": lane["boxes"], "groundStep": file["heights"]["step"],
                      "body": {"p": [p[0], p[1] - aside, p[2]], "yaw": r[2], "pitch": r[0], "roll": r[1]}, "joints": joints,
-                     "tipping": r[3:5], "velocity": r[5:8], "obs": obs["policy"][0].tolist()})
+                     "tipping": r[3:5], "effort": env.force[0, env.act].reshape(3, 5)[:, :2].tolist(), "velocity": r[5:8], "obs": obs["policy"][0].tolist()})
     OUT.write_text(json.dumps(seen))
     print("wrote", OUT, OUT.stat().st_size)

@@ -209,7 +209,7 @@ export class PhysicsSim {
   }
 
   senses(): Senses {
-    return { body: this.state.body, legs: this.state.legs, touching: [...this.touching], velocity: this.velocity, tipping: this.tipping };
+    return { body: this.state.body, legs: this.state.legs, touching: [...this.touching], velocity: this.velocity, tipping: this.tipping, effort: this.efforts.map((e) => [e.yaw, e.elbow]) };
   }
 
   step(commands: Commands, dt: number) {

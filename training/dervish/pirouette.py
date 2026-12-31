@@ -50,6 +50,8 @@ class Pirouette(Balance):
     """A vectorised environment in rsl-rl's form. Shares Balance's sensing, shoves, contacts, motors and springs."""
     # What an action of 1 asks of each leg, and of the arms of one in the air.
     scales, lifted_arms = SCALE, LIFTED_ARMS
+    # How firmly wheels hold against sliding (MuJoCo's impratio, with elliptic cones); None leaves the model's own setting.
+    grip = None
 
     def __init__(self, num_envs=4096, device="cuda", seed=1, shove=0.15, sensing=(0.0, 1.5), delay=(0, 2), randomise=True,
                  flex=True, stiff=STIFF, play=PLAY, from_start=0.3, course=COURSE, reference="pirouette.json", lanes=None, weights=None, see_ground=True, focus=0.0, aloft=0.0):
@@ -58,6 +60,8 @@ class Pirouette(Balance):
         self.stiff_range, self.play_range, self.from_start = stiff, play, from_start
         self.gen = torch.Generator(device=device).manual_seed(seed)
         model, meta = load(f"{course}-flex" if flex else course)
+        if self.grip:
+            model.opt.cone, model.opt.impratio = mujoco.mjtCone.mjCONE_ELLIPTIC, self.grip
         self.mjm, self.meta = model, meta
         robot = Robot(model, meta)
         ref = json.loads((MODELS / reference).read_text())

@@ -5,6 +5,8 @@ As Pirouette, but:
   turns, and where every wheel should be; and the goal: the speed, direction and turning to leave with, and when;
 - it sees which way each wheel points. Its other senses only say how far each joint is off the plan, so standing still it couldn't
   tell whether to drive forwards or back to catch itself: it did 77% of lifts with the wheels one way round, 27% the other;
+- it feels how hard the arms' motors are working, as their controllers would know: without that it can't tell that its legs are
+  pushing against each other through the floor;
 - it is rewarded for steadiness: the plan's speed kept, little rocking, no shaking;
 - asking for more than the motors are given costs something. Before, corrections beyond the limit were free, and the driver
   ended with one leg's arm always at the limit, unable to correct anything with it;
@@ -15,7 +17,7 @@ As Pirouette, but:
 import torch
 import numpy as np
 
-from dervish.balance import EFFORT, JERK, ARM_EFFORT, STRAIN, wrap
+from dervish.balance import REAL, EFFORT, JERK, ARM_EFFORT, STRAIN, wrap
 from dervish.pirouette import RATE, Pirouette
 from tensordict import TensorDict
 
@@ -27,12 +29,17 @@ FREE = 1.5
 HOLD_CLOSE, LOOSEN = 0.15, 0.3
 # Rewards are scaled so that their sum over the horizon stays about as large as before.
 SCALED = 0.1
+# Error in a motor's sensed torque, as a share of its strength (currentNoise in sensing.ts).
+CURRENT_NOISE = 0.02
 # Penalty for arm effort beyond the plan's, squared, as a share of strength.
 FIGHTING = 2.0
 
 
 class Follower(Pirouette):
     scales, lifted_arms = torch.tensor([0.25, 0.25, 0.1, 4.0, 0.5]), 0.5
+    # As the models were, wheels creep sideways under load and let legs that push against each other relax. In Rapier they
+    # don't: a driver lifting a wheel while rolling had an arm near full strength 40% of the time there, 2% here. With this, 37%.
+    grip = 10.0
 
     def __init__(self, **kw):
         self.raw = None
@@ -108,6 +115,11 @@ class Follower(Pirouette):
         joints = actor[:, 21:33].reshape(n, 3, 4) + self.ref_joints[k]
         points = self.mounts + joints[:, :, 0] + joints[:, :, 1] + joints[:, :, 3]
         parts += [torch.stack([torch.cos(points), torch.sin(points)], -1).reshape(n, 6)]
+        # How hard the arms' motors are working, as shares of their nominal strength.
+        arms = self.act.reshape(3, 5)[:, :2]
+        working = self.force[:, arms] / self.strength.reshape(3, 5)[:, :2]
+        noise = self.sense["encoderNoise"] / REAL["encoderNoise"] * CURRENT_NOISE
+        parts.append(working.reshape(n, 6) + noise[:, None] * self._n(n, 6))
         parts.append(actor[:, 69:])
         actor2 = torch.cat(parts, -1)
         return TensorDict({"policy": actor2, "critic": torch.cat([actor2, seen["critic"][:, actor.shape[1]:]], -1)}, batch_size=[n])

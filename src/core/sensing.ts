@@ -12,6 +12,7 @@
 import type { Senses } from './driver';
 import type { BodyPose } from './kinematics';
 import { wrap, type Vec3 } from './math';
+import { STRENGTH } from './motors';
 
 export interface Sensing {
   /** Seconds from sensing to acting, counted in whole control steps: reading sensors, working out, sending commands. Joints are
@@ -25,6 +26,8 @@ export interface Sensing {
   /** Joint encoders: noise in radians, and in metres for the shin. */
   encoderNoise: number;
   slideNoise: number;
+  /** Motor current: error in torque, as a share of the motor's strength. */
+  currentNoise: number;
   /** Body speed, m/s, as worked out from wheels and legs. */
   speedNoise: number;
   /** Odometry: how far off the position estimate wanders, metres for each metre travelled, and radians of heading for each radian turned. */
@@ -43,7 +46,7 @@ export interface Sensing {
 }
 
 export const ERRORLESS: Sensing = {
-  delay: 0, gyroNoise: 0, gyroBias: 0, tiltError: 0, encoderNoise: 0, slideNoise: 0, speedNoise: 0, drift: 0, turnDrift: 0,
+  delay: 0, gyroNoise: 0, gyroBias: 0, tiltError: 0, encoderNoise: 0, slideNoise: 0, currentNoise: 0, speedNoise: 0, drift: 0, turnDrift: 0,
   fixRate: 0, fixDelay: 0, fixNoise: 0, fixTurnNoise: 0, fixWeight: 0, touchAt: 0, stairs: 0,
 };
 
@@ -59,7 +62,7 @@ export const ERRORLESS: Sensing = {
  * - stairs: the top of the flight seen to 5 mm.
  */
 export const REALISTIC: Sensing = {
-  delay: 1 / 120, gyroNoise: 0.003, gyroBias: 0.002, tiltError: 0.009, encoderNoise: 0.0004, slideNoise: 0.00001, speedNoise: 0.02,
+  delay: 1 / 120, gyroNoise: 0.003, gyroBias: 0.002, tiltError: 0.009, encoderNoise: 0.0004, slideNoise: 0.00001, currentNoise: 0.02, speedNoise: 0.02,
   drift: 0.02, turnDrift: 0.02, fixRate: 10, fixDelay: 0.05, fixNoise: 0.005, fixTurnNoise: 0.009, fixWeight: 0.3, touchAt: 10, stairs: 0.005,
 };
 
@@ -115,6 +118,8 @@ export class Sensors {
   private readonly lean: [number, number] = [0, 0];
   private readonly heading: [number, number, number, number] = [0, 0, 0, 0];
   private readonly past: Truth[] = [];
+  /** Errors in motor currents have their own numbers, so that drives by drivers that don't use them stay as they were. */
+  private readonly current: ReturnType<typeof generator>;
   private readonly errors: { at: number; error: number[] }[] = [];
   private last?: Senses;
   private t = 0;
@@ -123,6 +128,7 @@ export class Sensors {
   /** `late`: which senses arrive late, if not all; for finding which ones matter. */
   constructor(readonly sensing: Sensing, seed = 1, private readonly late?: ('body' | 'tipping' | 'touching' | 'velocity')[]) {
     this.random = generator(seed * 7919 + 13);
+    this.current = generator(seed * 104729 + 7);
     const n = () => this.random.normal() * sensing.gyroBias;
     this.bias = [n(), n(), n()];
     const first = sensing.fixRate > 0 ? this.random.uniform() / sensing.fixRate : Infinity;
@@ -194,6 +200,8 @@ export class Sensors {
         steer: j.steer + s.encoderNoise * normal(),
         slide: j.slide + s.slideNoise * normal(),
       })),
+      ...(truth.effort && { effort: truth.effort.map(([yaw, elbow]): [number, number] => [
+        yaw + s.currentNoise * STRENGTH.yaw * this.current.normal(), elbow + s.currentNoise * STRENGTH.elbow * this.current.normal()]) }),
       touching: pressed && s.touchAt > 0 ? late.touching.map((t, k) => t && pressed[k] >= s.touchAt) : [...late.touching],
       velocity: [
         late.velocity[0] + s.speedNoise * normal(), late.velocity[1] + s.speedNoise * normal(),
