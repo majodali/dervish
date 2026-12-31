@@ -13,7 +13,7 @@ import { loadsAt } from './dynamics';
 import { ZERO_JOINTS, footPose, reachWithin, type BodyPose, type FootPose, type LegJoints, type RobotState } from './kinematics';
 import { wrap } from './math';
 import { massHeight, misses, shiftsFor, type Moment } from './momentum';
-import { rollingLegs } from './plan';
+import { rollingLegs, type Plan } from './plan';
 import type { Frame, Reference } from './reference';
 import { between } from './smooth';
 import { defaultStairs } from './stairs';
@@ -328,4 +328,19 @@ export function exercises(d: RobotDesign, stage: Stage, count: number, seed: num
     out.push({ name: `${name}, leaving at ${going.toFixed(2)} m/s${Math.abs(exit.turning) > 0.01 ? ` and ${exit.turning.toFixed(2)} rad/s` : ''}`, stage, boxes, reference, exit });
   }
   return out;
+}
+
+/** An exercise as a plan, for drawing it: its poses against time instead of distance. */
+export function planOf(d: RobotDesign, x: Exercise): Plan {
+  const { frames, rate } = x.reference, stepping: [number, number][] = [];
+  const poses = frames.map((f, k) => {
+    const up = !f.planted.every(Boolean), before = stepping[stepping.length - 1];
+    if (up && before && before[1] === (k - 1) / rate) before[1] = k / rate;
+    else if (up) stepping.push([k / rate, k / rate]);
+    const legs = f.joints.map(([yaw, elbow, slide, steer]) => ({ ...ZERO_JOINTS, yaw, elbow, slide, steer }));
+    const state: RobotState = { body: { p: f.p, yaw: f.yaw, pitch: 0, roll: 0 }, legs };
+    const feet = f.planted.map((planted, leg) => ({ ...footPose(d, state, leg), planted, from: 0, to: 0, done: 1 }));
+    return { s: k / rate, time: k / rate, state, feet, problems: [], gap: null, off: 0, loads: [] };
+  });
+  return { poses, speeds: poses.map(() => 1), length: (frames.length - 1) / rate, problems: [], stepping, wanted: [], manoeuvres: [] };
 }

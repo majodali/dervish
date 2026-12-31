@@ -23,6 +23,8 @@ import type { RobotState } from '../core/kinematics';
 import trained from '../../training/policies/balance.json';
 import following from '../../training/policies/yard.json';
 import general from '../../training/policies/general.json';
+import basics from '../../training/policies/basics.json';
+import { STAGES, floorWith, type Exercise, type Stage } from '../core/exercises';
 import { BAD_COLOUR, LEG_COLOURS, SceneView } from './scene';
 
 await initCollision();
@@ -40,13 +42,19 @@ const RATE = 120;
 
 /** The courses, and the training yard's hand-made lanes (src/core/yard.ts), which the learned driver knows. */
 const YARD = LANES.slice(1, 8).map((l) => ({ name: `Training yard: ${l.name[0].toLowerCase()}${l.name.slice(1)}`, course: l.course }));
-const PLACES: Record<string, Course> = { ...(COURSES as Record<string, Course>), ...Object.fromEntries(YARD.map((y) => [y.name, y.course])) };
+/** The basic exercises the newest driver learns first (src/core/exercises.ts), drawn afresh when chosen. */
+const BASICS = Object.fromEntries(STAGES.map((s) => [`Basics: ${s}`, s])) as Record<string, Stage>;
+const PLACES: Record<string, Course> = { ...(COURSES as Record<string, Course>), ...Object.fromEntries(YARD.map((y) => [y.name, y.course])),
+  ...Object.fromEntries(Object.keys(BASICS).map((name) => [name, floorWith([])])) };
 const options = { course: 'Up the stairs', follow: true, com: true, clearance: true, trails: true, error: 0, push: 0.15, pace: 1, weight: true, motors: true, seeThrough: true, learned: false, pirouette: false, flex: false, through: false };
 /** Where the shin and steering motors are drawn. The simulated robot's weights don't change with it. */
 const layout: MotorLayout = { ...TODAYS_LAYOUT };
 /** What the robot sees. The real steps may differ a little. */
 const course: Course = structuredClone(PLACES[options.course]);
 let plan: Plan | null = null;
+/** The basic exercise it is doing, if any, and which one to draw next. */
+let exercise: Exercise | null = null;
+let drawn = 5000 + Math.floor(Math.random() * 1e5);
 let driver: PlanDriver | null = null;
 let sim: RobotSim | PhysicsSim | null = null;
 let report: Report | null = null;
@@ -91,10 +99,11 @@ function replan() {
     return;
   }
   planning = true;
-  worker.postMessage({ id: ++asked, course, settings, through: options.through });
+  const stage = BASICS[options.course];
+  worker.postMessage({ id: ++asked, course, settings, through: options.through, ...(stage && { basic: { stage, seed: drawn } }) });
   renderStatus();
 }
-worker.onmessage = ({ data }: MessageEvent<{ id: number; plan: Plan }>) => {
+worker.onmessage = ({ data }: MessageEvent<{ id: number; plan: Plan; exercise?: Exercise }>) => {
   planning = false;
   if (replanAgain) {
     replanAgain = false;
@@ -102,6 +111,8 @@ worker.onmessage = ({ data }: MessageEvent<{ id: number; plan: Plan }>) => {
     return;
   }
   plan = data.plan;
+  exercise = data.exercise ?? null;
+  if (exercise) course.boxes = exercise.boxes;
   restart();
 };
 
@@ -117,7 +128,14 @@ function restart() {
   if (plan?.poses.length) {
     driver = new PlanDriver(design, settings, plan, options.weight);
     learned = null;
-    if (options.pirouette && options.weight && learnable()) {
+    if (exercise) {
+      const { reference: ref, exit } = exercise, start = plan.poses[0].state, heavy = new PhysicsSim(design, course, start, settings.motors, undefined, undefined, options.flex ? DRAFT_FLEX : undefined);
+      // Many exercises begin on the move.
+      const v = [0, 1].map((k) => (ref.frames[1].p[k] - ref.frames[0].p[k]) * ref.rate);
+      if (Math.hypot(...v) > 0.01) heavy.push([v[0], v[1], 0]);
+      sim = heavy;
+      learned = { driver: new LearnedFollower(design, basics as unknown as Policy, ref, makeCourse(course).heightAt, exit), eyes: new Sensors(REALISTIC, Math.floor(Math.random() * 1e6)), home: start.body.p };
+    } else if (options.pirouette && options.weight && learnable()) {
       // The learned driver (training/pirouette.py --yard) follows the plan from a second before it first steps until it has
       // stopped; the step 7 driver only to a second after the last step, as it learned to; the floor pirouette from shortly
       // before the first wheel lifts.
@@ -269,6 +287,7 @@ function buildPanel() {
 
   const driving = gui.addFolder('Driving');
   driving.add(settings, 'speed', 0.05, 1, 0.01).name('Top speed (m/s)').onFinishChange(replan);
+  driving.add({ next: () => { if (!exercise) return; drawn++; going = false; replan(); } }, 'next').name('Basics: draw another like it');
   driving.add(options, 'pace', 0.1, 2, 0.1).name('Playback speed');
   driving.add(options, 'weight').name('Weight and momentum').onChange(restart);
   driving.add(options, 'through').name('Step through single obstacles').onChange(replan);
@@ -439,6 +458,7 @@ function renderStatus() {
   if (fallen()) add(el('h1', 'It fell over', 'bad'));
   const strongest = (['yaw', 'elbow', 'slide', 'steer', 'drive'] as const).map((k) => `${k} ${worst.efforts[k].toFixed(k === 'slide' ? 0 : 1)} of ${STRENGTH[k]}`);
   const rows: [string, string][] = [
+    ...(exercise ? [['Exercise', exercise.name] as [string, string]] : []),
     ['Doing', learned?.driver instanceof LearnedFollower ? `${learned.driver.doing}, as it learned to, sensing as a real robot would`
       : learned ? 'Balancing on two wheels, as it learned to, sensing as a real robot would' : driver.doing],
     ...(plan?.manoeuvres?.length ? [['Crossing by', plan.manoeuvres.join(', then ')] as [string, string]] : []),
@@ -480,7 +500,8 @@ function refresh() {
     view.seeThroughHub = options.motors && options.seeThrough;
     view.setRobot(robotParts(design, sim.state), report, options);
     view.setMotors(options.motors ? motorParts(design, sim.state, layout) : []);
-    marker.style.left = `${(100 * driver.s) / Math.max(1e-9, driver.plan.length)}%`;
+    const along = exercise && learned?.driver instanceof LearnedFollower ? learned.driver.frame / exercise.reference.rate : driver.s;
+    marker.style.left = `${(100 * along) / Math.max(1e-9, driver.plan.length)}%`;
     clock.textContent = `${time.toFixed(1)} s`;
   }
   renderStatus();
