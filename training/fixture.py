@@ -17,6 +17,7 @@ if __name__ == "__main__":
     ids = [next(i for i, l in enumerate(file["lanes"]) if l["stage"] == s) for s in ("roll", "turn", "roll and lift", "step up")]
     turning = next(i for i, l in enumerate(file["lanes"]) if l["stage"] == "turn" and abs(l["exit"]["bending"]) > 0.1)
     cases = [(i, False) for i in ids] + [(ids[0], True), (turning, True)]
+    cases += [(next(i for i, l in enumerate(file["lanes"]) if l["stage"] == s), False) for s in ("up stairs", "down stairs")]
     seen = []
     for turn, (i, late) in enumerate(cases):
         env = Follower(num_envs=1, seed=3 + turn, from_start=1.0, course="basics-test", reference="basics-test.json", lanes=[i],
@@ -38,7 +39,7 @@ if __name__ == "__main__":
         ax, ay = lane["at"]
         need = sorted({min(last, a + b) for a in (k, *(k + x for x in LOOK), lane["exit"]["frame"]) for b in (-1, 0, 1)} | {last - 1, last})
         frames = {n: {**lane["frames"][n], "p": [lane["frames"][n]["p"][0] - ax, lane["frames"][n]["p"][1] - ay, lane["frames"][n]["p"][2]]} for n in need}
-        seen.append({"stage": lane["stage"] + (", near the end" if late else ""), "rate": lane["rate"], "count": last + 1, "frame": k, "frames": frames, "exit": lane["exit"], "boxes": lane["boxes"], "groundStep": file["heights"]["step"],
+        seen.append({"stage": lane["stage"] + (", near the end" if late else ""), "rate": lane["rate"], "count": last + 1, "frame": k, "frames": frames, "exit": lane["exit"], "boxes": lane["boxes"], **({"stairs": lane["stairs"]} if "stairs" in lane else {}), "groundStep": file["heights"]["step"],
                      "body": {"p": [p[0] - ax, p[1] - ay, p[2]], "yaw": r[2], "pitch": r[0], "roll": r[1]}, "joints": joints,
                      "tipping": r[3:5], "effort": env.force[0, env.act].reshape(3, 5)[:, :2].tolist(), "velocity": r[5:8], "obs": obs["policy"][0].tolist()})
     OUT.write_text(json.dumps(seen))

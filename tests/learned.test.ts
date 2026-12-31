@@ -9,7 +9,7 @@ import type { Reference } from '../src/core/reference';
 import { legPoints, type RobotState } from '../src/core/kinematics';
 import { strides } from '../src/core/stride-set';
 import { makeCourse } from '../src/core/course';
-import { floorWith } from '../src/core/exercises';
+import { courseOf } from '../src/core/exercises';
 import recorded from './fixtures/follower.json';
 
 const d = strides.design;
@@ -110,7 +110,7 @@ describe('learned driver', () => {
     const frames: Reference['frames'] = new Array(r.count);
     for (const [k, f] of Object.entries(r.frames)) frames[Number(k)] = f as unknown as Reference['frames'][number];
     const legs = r.joints.map(([yaw, elbow, slide, steer]) => ({ yaw, hip: 0, knee: 0, elbow, slide, steer }));
-    const height = makeCourse(floorWith(r.boxes as never)).heightAt!;
+    const height = makeCourse(courseOf(r as never)).heightAt!;
     const see = (ground: (x: number, y: number) => number) => {
       const f = new LearnedFollower(d, p, { rate: r.rate, from: 0, frames } as unknown as Reference, ground, r.exit as never);
       f.frame = r.frame;

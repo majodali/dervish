@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { makeCourse } from '../src/core/course';
-import { floorWith, type Exercise } from '../src/core/exercises';
+import { courseOf, type Exercise } from '../src/core/exercises';
 import { parseFlex } from '../src/core/flex';
 import { ZERO_JOINTS } from '../src/core/kinematics';
 import { LearnedFollower, type Policy } from '../src/core/learned';
@@ -30,7 +30,7 @@ const lanes = (file.lanes as Lane[]).filter((l) => stages.includes(l.stage)).fil
 const rows: { stage: string; name: string; why: string; steps: number; shaking: number; tipping: number; pace: number; leave: number; leaving: number; far: number; strain: number }[] = [];
 lanes.forEach((lane, index) => {
   const ref = { rate: lane.rate, from: lane.from, frames: lane.frames.map((f) => ({ ...f, p: [f.p[0] - lane.at[0], f.p[1] - lane.at[1], f.p[2]] as [number, number, number] })) };
-  const course = floorWith(lane.boxes), first = ref.frames[0], dt = 1 / ref.rate;
+  const course = courseOf(lane), first = ref.frames[0], dt = 1 / ref.rate;
   const start = { body: { p: first.p, yaw: first.yaw, pitch: 0, roll: 0 }, legs: first.joints.map(([yaw, elbow, slide, steer]) => ({ ...ZERO_JOINTS, yaw, elbow, slide, steer })) };
   const sim = new PhysicsSim(d, course, start, defaultSettings().motors, undefined, undefined, flex);
   // Exercises begin on the move: a shove gives the robot the hub's speed, and the wheels' motors catch up in a few steps.

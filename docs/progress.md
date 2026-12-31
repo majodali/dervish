@@ -368,8 +368,8 @@ nearly all the time.
 
 **The exercises** (`src/core/exercises.ts`, `npm run basics`), in order: stand, roll, turn, shift weight, lift a wheel, put a
 wheel somewhere else, lift one while rolling, then one wheel up or down a single step from different angles, then pirouettes and stepping through with nothing in the way. Rolling ones mostly
-end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 1,664 to train on
-and 148 others for testing.
+end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 1,984 to train on
+and 172 others for testing.
 
 **The driver** (`training/dervish/follower.py`, `training/basics.py`) differs from step 8's:
 - it sees two seconds of the plan ahead (it was half a second of which wheels are down), the goal, and which way each wheel points;
@@ -469,6 +469,9 @@ so the only practice was in 68 platform crossings. A new stage, "pirouette back"
 
 **Whole courses it never trained on,** in Rapier, shoved, with realistic sensing and flexing parts: door sill 10 of 10, low platform 8 of 10, angled bar 9 of 10. All were 0 of 10
 before bars and platforms. Up and down the stairs is still 0 of 10 each: it has never seen stairs. They are next.
+
+**Stairs drawn:** 160 climbs and 160 descents to train on, on 39 flights of 2 to 8 steps (rises of 100 to 200 mm, treads of 229 to 330 mm), at 45 to 100% of the planner's
+joint speeds; 12 of each for testing, on 18 other flights. Exercises share flights because each has up to 20 parts to collide with.
 
 **Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 

@@ -8,7 +8,7 @@
  * tools/basics.ts writes them for training (training/models/basics.*).
  */
 import { balancedBody } from './balance';
-import { inBox, makeCourse, type Box, type Course } from './course';
+import { inBox, makeCourse, type Box, type Course, topEdge } from './course';
 import type { RobotDesign } from './design';
 import { loadsAt } from './dynamics';
 import { ZERO_JOINTS, footPose, reachWithin, type BodyPose, type FootPose, type LegJoints, type RobotState } from './kinematics';
@@ -18,21 +18,21 @@ import { defaultSettings } from './motors';
 import { makePlan, planAt, rollingLegs, type Plan } from './plan';
 import { reference as referenceOf, stretch, type Frame, type Reference } from './reference';
 import { between } from './smooth';
-import { defaultStairs } from './stairs';
+import { defaultStairs, type StairSpec } from './stairs';
 import { strides } from './stride-set';
 import type { ThroughParams } from './strides';
 import through from './through.json';
 import { validate } from './validate';
 
 type Vec2 = [number, number];
-export const STAGES = ['stand', 'roll', 'turn', 'shift', 'lift', 'place', 'roll and lift', 'step up', 'step down', 'pirouette', 'step through', 'cross a bar', 'cross a platform', 'pirouette back'] as const;
+export const STAGES = ['stand', 'roll', 'turn', 'shift', 'lift', 'place', 'roll and lift', 'step up', 'step down', 'pirouette', 'step through', 'cross a bar', 'cross a platform', 'pirouette back', 'up stairs', 'down stairs'] as const;
 type Crossing = 'pirouette' | 'step through' | 'cross a bar' | 'cross a platform';
 const CROSSINGS: readonly Stage[] = ['pirouette', 'step through', 'cross a bar', 'cross a platform'];
 export type Stage = (typeof STAGES)[number];
 
 /** Where the robot should be going when an exercise ends: the hub's speed (m/s, in the world's axes) and turning (rad/s). */
 export interface Exit { frame: number; velocity: Vec2; turning: number; /** How fast its direction of travel turns, rad/s: as fast as it does, round a bend. */ bending: number }
-export interface Exercise { name: string; stage: Stage; boxes: Box[]; reference: Reference; exit: Exit }
+export interface Exercise { name: string; stage: Stage; boxes: Box[]; /** A flight of stairs, starting at x = 0. */ stairs?: StairSpec; reference: Reference; exit: Exit }
 
 const RATE = 120;
 /** Every exercise carries on as it leaves for this long, s, so that its end is never the end of a run. */
@@ -47,6 +47,8 @@ const BACK = 1.1;
 const SQUARE = 0.5;
 /** The course an exercise's boxes stand on: a bare floor. */
 export const floorWith = (boxes: Box[]): Course => ({ stairs: { ...defaultStairs(), risers: 0, wallLeft: false, wallRight: false, railLeft: false, railRight: false }, boxes, path: [] });
+/** The course an exercise happens on. */
+export const courseOf = (x: Pick<Exercise, 'boxes' | 'stairs'>): Course => ({ ...floorWith(x.boxes), ...(x.stairs && { stairs: x.stairs }) });
 
 /** From 0 to 1 with no speed or acceleration at either end. */
 const quint = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * x * (10 - 15 * x + 6 * x * x); };
@@ -250,11 +252,39 @@ function crossing(stage: Crossing, u: (a: number, b: number) => number, some: (p
   return { name: `${what} at ${Math.round(100 * calm)}% speed, leaving at ${going.toFixed(2)} m/s`, stage, boxes: real ? [box] : [], reference, exit };
 }
 
+/** Flights shared by the exercises of a set, as each has many parts to collide with: rises of 100 to 200 mm, treads of 229 to 330 mm,
+ *  two to eight risers, 0.8 to 1.2 m wide, walls on either side or none. `set` tells those for training from those for testing. */
+const FLIGHTS = 40;
+function flight(set: number, i: number): StairSpec {
+  const r = random(set * 7919 + 31 * i + 5), u = (a: number, b: number) => a + (b - a) * r();
+  for (let k = 0; k < 5; k++) r();
+  return { ...defaultStairs(), rise: u(0.1, 0.2), run: u(0.229, 0.33), risers: 2 + Math.floor(u(0, 7)), width: u(0.8, 1.2), wallLeft: r() < 0.5, wallRight: r() < 0.5 };
+}
+
+/** A whole flight, up or down, coming from a little to one side, some slower than the planner would go. */
+function climb(stage: 'up stairs' | 'down stairs', stairs: StairSpec, u: (a: number, b: number) => number, some: (p: number) => boolean): Exercise | null {
+  const settings = defaultSettings(), calm = some(0.3) ? 1 : u(0.45, 1);
+  settings.speed = u(0.25, 0.5);
+  for (const k of ['yaw', 'elbow', 'slide', 'steer'] as const) settings.motors[k] *= calm;
+  const path: Vec2[] = [[-2, u(-0.3, 0.3)], [topEdge(stairs) + 2, u(-0.3, 0.3)]];
+  if (stage === 'down stairs') path.reverse();
+  const plan = makePlan({ stairs, boxes: [], path }, strides, settings);
+  if (plan.problems.length || !plan.stepping.length || plan.poses.some((p) => p.problems.length)) return null;
+  const [from, stopped] = stretch(plan), after = planAt(plan, plan.stepping[plan.stepping.length - 1][1]).time;
+  const reference = referenceOf(plan, from, some(0.4) ? stopped : Math.min(stopped, after + u(1.5, 3))), exit = exitOf(reference);
+  const name = `${stage === 'up stairs' ? 'Up' : 'Down'} ${stairs.risers} steps of ${(1000 * stairs.rise).toFixed(0)} by ${(1000 * stairs.run).toFixed(0)} mm at ${Math.round(100 * calm)}% speed, leaving at ${Math.hypot(...exit.velocity).toFixed(2)} m/s`;
+  return { name, stage, boxes: [], stairs, reference, exit };
+}
+
 export function exercises(d: RobotDesign, stage: Stage, count: number, seed: number): Exercise[] {
   const r = random(seed * 101 + STAGES.indexOf(stage));
   const u = (a: number, b: number) => a + (b - a) * r();
   const some = (p: number) => r() < p;
   const out: Exercise[] = [];
+  if (stage === 'up stairs' || stage === 'down stairs') {
+    while (out.length < count) { const x = climb(stage, flight(seed % 100, Math.floor(u(0, FLIGHTS))), u, some); if (x) out.push(x); }
+    return out;
+  }
   if (stage === 'pirouette back') {
     while (out.length < count) {
       const x = crossing('pirouette', u, some);

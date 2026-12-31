@@ -24,7 +24,7 @@ import trained from '../../training/policies/balance.json';
 import following from '../../training/policies/yard.json';
 import general from '../../training/policies/general.json';
 import basics from '../../training/policies/basics.json';
-import { STAGES, floorWith, type Exercise, type Stage } from '../core/exercises';
+import { STAGES, courseOf, floorWith, type Exercise, type Stage } from '../core/exercises';
 import { BAD_COLOUR, LEG_COLOURS, SceneView } from './scene';
 
 await initCollision();
@@ -112,7 +112,10 @@ worker.onmessage = ({ data }: MessageEvent<{ id: number; plan: Plan; exercise?: 
   }
   plan = data.plan;
   exercise = data.exercise ?? null;
-  if (exercise) course.boxes = exercise.boxes;
+  if (exercise) {
+    Object.assign(course, { boxes: exercise.boxes, stairs: courseOf(exercise).stairs });
+    showCourse();
+  }
   restart();
 };
 
