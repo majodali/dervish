@@ -184,6 +184,20 @@ function limitViolations(d: RobotDesign, s: RobotState): Violation[] {
  * Full check of one pose. `search` is how far to look for near misses; moves use a small value
  * because they only need to know whether the pose is possible.
  */
+/** How far each leg is from the surroundings, up to `search`, other than its wheel from what it stands on. */
+export function legRoom(d: RobotDesign, world: World, s: RobotState, search = SEARCH): number[] {
+  const room = s.legs.map(() => search), feet = s.legs.map((_, leg) => footPose(d, s, leg).point);
+  for (const a of robotParts(d, s)) {
+    if (room[a.leg] === undefined) continue;
+    for (const o of world.obstacles) {
+      if (a.link === 'wheel' && restsOn(o, feet[a.leg]) !== null) continue;
+      const c = contact(a, o, search);
+      if (c && !(a.link === 'wheel' && standsOn(o, feet[a.leg], c))) room[a.leg] = Math.min(room[a.leg], Math.max(0, c.distance));
+    }
+  }
+  return room;
+}
+
 export function validate(d: RobotDesign, world: World, s: RobotState, search = SEARCH): Report {
   const parts = robotParts(d, s);
   const violations = limitViolations(d, s);

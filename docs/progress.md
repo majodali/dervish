@@ -481,6 +481,13 @@ run at the first touch by anything but a tyre. Counted the same way, 13 of 24 st
 The bar and platform run's last checkpoint was worse than its 1,250th iteration (pirouettes 90 against 100%, platforms 89.5 against 95.8% in MuJoCo), so ends of runs aren't
 always the best: compare a few checkpoints.
 
+**Of the stairs run's last checkpoints,** the best had 2,250 iterations (now `training/policies/basics.json`). MuJoCo, ending at the first touch, 1,536 runs shoved: up
+84.3%, down 85.0%, platforms 88.9%, bars 95.6%, everything 96.0%; unshoved 97.1, 94.4, 99.0, 100 and 99.1%. The end of the run was at 81.4 and 73.3% on stairs, shoved. It was chosen
+on these same tests, so they flatter it a little. In Rapier it got through 44 of 50 runs of the five whole courses, 42 of them without touching anything (stairs 18 and 16 of 20).
+
+**Being tried:** wheels stray 28 mm from the plan on average, on stairs as on open floor. A new cost, `crowding`, is for a wheel off its place where the plan leaves its leg little
+room (`training/models/*-room.bin`, from `legRoom`). Two runs from the same checkpoint, with and without it, will tell whether it helps.
+
 **Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 
 `tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 137 tests pass.

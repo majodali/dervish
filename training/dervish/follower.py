@@ -19,6 +19,7 @@ import numpy as np
 
 from dervish.balance import REAL, EFFORT, JERK, ARM_EFFORT, STRAIN, wrap
 from dervish.pirouette import RATE, Pirouette
+from dervish.robot import MODELS
 from tensordict import TensorDict
 
 # Frames ahead at which it sees the plan: an eighth of a second to two seconds.
@@ -40,6 +41,8 @@ class Follower(Pirouette):
     # As the models were, wheels creep sideways under load and let legs that push against each other relax. In Rapier they
     # don't: a driver lifting a wheel while rolling had an arm near full strength 40% of the time there, 2% here. With this, 37%.
     grip = 10.0
+    # Cost of a wheel off its place where there is little room; 0 for none.
+    crowding = 0.06
 
     def __init__(self, **kw):
         self.raw = None
@@ -65,6 +68,13 @@ class Follower(Pirouette):
         self.exit_v = t([x["exit"]["velocity"] for x in lanes])
         self.exit_turning = t([x["exit"]["turning"] for x in lanes])
         self.exit_bending = t([x["exit"].get("bending", 0.0) for x in lanes])
+        # How little room each leg has (tools/basics.ts), from 0 at 35 mm or more to 1 at 10 mm.
+        room = np.fromfile(MODELS / ref["heights"]["file"].replace("-heights", "-room"), dtype=np.uint8).reshape(-1, 3)
+        sizes = [len(x["frames"]) for x in ref["lanes"]]
+        assert len(room) == sum(sizes), "room doesn't match the exercises: npm run basics"
+        at = np.cumsum([0] + sizes)
+        where = {id(x): i for i, x in enumerate(ref["lanes"])}
+        self.tight = ((35 - t(np.concatenate([room[at[where[id(x)]]:at[where[id(x)] + 1]] for x in lanes]))) / 25).clamp(0, 1)
         # How free each lifted leg is, 0 to 1, by how long since it left the ground and until it lands.
         up = (~self.ref_planted).cpu().numpy()
         free = np.zeros(up.shape, dtype=np.float32)
@@ -133,6 +143,12 @@ class Follower(Pirouette):
         actor2 = torch.cat(parts, -1)
         return TensorDict({"policy": actor2, "critic": torch.cat([actor2, seen["critic"][:, actor.shape[1]:]], -1)}, batch_size=[n])
 
+    def _crowded(self, k):
+        """How far each leg's wheel is from where the plan has it, seen from above, where the plan passes close to something: a cost.
+        The shin and fork stand over the wheel. Plans leave 8 to 18 mm beside steps, and touching ends a run."""
+        off = (self.xpos[:, self.wheel_ids, :2] - self.ref_p[k, None, :2] - self.ref_wheels[k][:, :, :2]).square().sum(-1)
+        return (self.tight[k] * (off / 0.012 ** 2).clamp(max=9)).sum(-1)
+
     def _reward(self, r, truth, fallen, k, away, astray):
         n = self.num_envs
         tilt2 = r[:, 0] ** 2 + r[:, 1] ** 2
@@ -172,6 +188,7 @@ class Follower(Pirouette):
             "smooth": -0.02 * shaking.clamp(max=500),
             "handing": -0.2 * handing,
             "pose": -0.02 * pose,
+            "crowded": -self.crowding * self._crowded(k),
             "effort": -EFFORT * (share ** 2).sum(-1),
             "arm_effort": -ARM_EFFORT * (share.reshape(n, 3, 5)[:, :, :2] ** 2).sum((-1, -2)),
             "fighting": -FIGHTING * (beyond ** 2).sum((-1, -2)),

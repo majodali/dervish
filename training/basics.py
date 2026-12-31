@@ -59,6 +59,8 @@ def save(actor, path):
 def train(a):
     from rsl_rl.runners import OnPolicyRunner
     lanes, weights, _, use = lanes_upto("basics", a.upto, a.share)
+    if a.crowding is not None:
+        Follower.crowding = a.crowding
     env = Follower(num_envs=a.envs, seed=int(time.time()) % 100000, course="basics", reference="basics.json", lanes=lanes, weights=weights, focus=a.focus, aloft=a.aloft, from_start=0.2)
     log = HERE / "runs" / "basics" / (time.strftime("%Y-%m-%d_%H-%M-%S") + "-" + a.upto.replace(" ", "-"))
     runner = OnPolicyRunner(env, config(), str(log), device="cuda")
@@ -137,6 +139,7 @@ if __name__ == "__main__":
     p.add_argument("--focus", type=float, default=0.0)
     p.add_argument("--aloft", type=float, default=0.5, help="share of starts partway that have a wheel up, or nearly")
     p.add_argument("--share", default="", help="how often to draw stages, others being 1 and the newest 2, as in pirouette:4,stand:0.3")
+    p.add_argument("--crowding", type=float, help="cost of a wheel off its place where there is little room")
     p.add_argument("--out")
     p.add_argument("--explore", type=float, help="after --resume, widen exploration to at least this")
     p.add_argument("--seen", action="store_true")
