@@ -64,6 +64,7 @@ class Follower(Pirouette):
         self.exit_at = self.offset + t([x["exit"]["frame"] for x in lanes], torch.long)
         self.exit_v = t([x["exit"]["velocity"] for x in lanes])
         self.exit_turning = t([x["exit"]["turning"] for x in lanes])
+        self.exit_bending = t([x["exit"].get("bending", 0.0) for x in lanes])
         # How free each lifted leg is, 0 to 1, by how long since it left the ground and until it lands.
         up = (~self.ref_planted).cpu().numpy()
         free = np.zeros(up.shape, dtype=np.float32)
@@ -103,9 +104,17 @@ class Follower(Pirouette):
         parts = [actor[:, :54], self.ref_planted[k].float(), actor[:, 63:69]]
         for a in LOOK:
             j = self._later(k, a)
+            # Past the end of the exercise, the plan goes on as it was going. When it seemed to stop there instead, the driver
+            # bolted in the last half second.
+            over = (k + a - self.end_of[k]).clamp(min=0).float() / RATE
+            v, w = self.ref_v[j], (self.ref_yaw[j] - self.ref_yaw[(j - 1).clamp(min=0)]) * RATE
+            on = w * over
+            bent = self.exit_bending[self.lane] * over
+            far = over * torch.sinc(bent / (2 * torch.pi))
             wheels = self.ref_wheels[j]
-            parts += [self.ref_planted[j].float(), self._turn(yaw, self.ref_p[j, :2] - self.ref_p[k, :2]), (self.ref_yaw[j] - self.ref_yaw[k])[:, None],
-                      self._turn(yaw, self.ref_v[j]), torch.cat([self._turn(yaw, wheels[..., :2]), wheels[..., 2:]], -1).reshape(n, 9)]
+            wheels = torch.cat([self._turn(-on, wheels[..., :2]), wheels[..., 2:]], -1)
+            parts += [self.ref_planted[j].float(), self._turn(yaw, self.ref_p[j, :2] - self.ref_p[k, :2] + far[:, None] * self._turn(-bent / 2, v)),
+                      (self.ref_yaw[j] - self.ref_yaw[k] + on)[:, None], self._turn(yaw, self._turn(-bent, v)), torch.cat([self._turn(yaw, wheels[..., :2]), wheels[..., 2:]], -1).reshape(n, 9)]
         out = self.exit_at[self.lane]
         wheels = self.ref_wheels[out]
         left = ((out - k).float() / RATE).clamp(0, 4) / 4

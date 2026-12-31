@@ -42,7 +42,7 @@ lanes.forEach((lane, index) => {
   let last: number[] | null = null, a = (index * 7919 + part) >>> 0;
   const random = () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
   let shove = 0.8 + 2 * random();
-  for (let k = 0; k <= lane.exit.frame + 60; k++) {
+  for (let k = 0; k <= Math.min(ref.frames.length - 3, lane.exit.frame + 290); k++) {
     if (most > 0 && k * dt >= shove) {
       const size = most * random(), way = 2 * Math.PI * random();
       sim.push([size * Math.cos(way), size * Math.sin(way), random() - 0.5]);

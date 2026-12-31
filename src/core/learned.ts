@@ -161,8 +161,11 @@ export class LearnedFollower implements Driver {
     const now = this.at(this.frame), { exit } = this;
     return [
       ...LOOK.flatMap((a) => {
-        const k = this.frame + a, f = this.at(k);
-        return [...f.planted.map(Number), ...heading(yaw, [f.p[0] - now.p[0], f.p[1] - now.p[1]]), f.yaw - now.yaw, ...heading(yaw, this.going(k)), ...this.wheels(k, yaw)];
+        // Past the end of the plan it goes on as it was going, round a bend if it was turning.
+        const last = this.ref.frames.length - 1, k = Math.min(last, this.frame + a), over = (this.frame + a - k) / this.ref.rate, f = this.at(k), v = this.going(k);
+        const on = (f.yaw - this.at(k - 1).yaw) * this.ref.rate * over, bent = (exit.bending ?? 0) * over, far = over * (bent ? Math.sin(bent / 2) / (bent / 2) : 1), [vx, vy] = heading(-bent / 2, v);
+        return [...f.planted.map(Number), ...heading(yaw, [f.p[0] - now.p[0] + far * vx, f.p[1] - now.p[1] + far * vy]), f.yaw - now.yaw + on,
+          ...heading(yaw - bent, v), ...this.wheels(k, yaw - on)];
       }),
       ...heading(yaw, exit.velocity), exit.turning, Math.max(0, Math.min(4, (exit.frame - this.frame) / this.ref.rate)) / 4, ...this.wheels(exit.frame, yaw),
     ];

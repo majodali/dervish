@@ -398,6 +398,13 @@ and 94 others for testing.
 In Rapier, unshoved with perfect sensing, the hub shakes at 0.03 to 0.19 m/s². The step 8 driver shook at 1.3 to 1.4 on the
 floor pirouette, a harder manoeuvre, so the two can't be compared directly yet.
 
+**Those scores stopped half a second after the exit**, and hid two mistakes, found by looking further:
+- About 2 s after leaving, as its plan ran out, the driver bolted at up to 0.7 m/s too fast. In Rapier 6 of 10 rolling exercises were
+  lost there. The preview froze at the plan's last frame, as if the robot were about to stop. It now carries on as it was going,
+  which cured it without retraining (42 of 42 of roll, turn, lift, and roll and lift, unshoved). Tests now score nearly the whole run.
+- "Round a bend" never curved: the robot turned while rolling straight on. Now about half of those curve, and the others are
+  called "Turn, rolling straight on". Curves hadn't been practised before this.
+
 **Lifting a wheel while rolling** also works (99.6% in MuJoCo, 12 of 12 in Rapier), but there an arm was at 95% of its strength 35 to 40%
 of the time, against under 2% in MuJoCo. The plan needs 6% at most: the legs push against each other through the floor.
 - MuJoCo's wheels crept sideways under load, which let that relax. With firm grip (elliptic friction cones, `impratio` 10) the same
@@ -405,4 +412,4 @@ of the time, against under 2% in MuJoCo. The plan needs 6% at most: the legs pus
 - 800 more iterations with firm grip took it off weight shifts but not off rolling lifts. The driver couldn't tell it was
   straining, so it now also senses how hard its arms' motors work, as their controllers know from their current. Being trained.
 
-`tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 135 tests pass.
+`tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 137 tests pass.

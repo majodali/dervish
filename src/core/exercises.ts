@@ -24,7 +24,7 @@ export const STAGES = ['stand', 'roll', 'turn', 'shift', 'lift', 'place', 'roll 
 export type Stage = (typeof STAGES)[number];
 
 /** Where the robot should be going when an exercise ends: the hub's speed (m/s, in the world's axes) and turning (rad/s). */
-export interface Exit { frame: number; velocity: Vec2; turning: number }
+export interface Exit { frame: number; velocity: Vec2; turning: number; /** How fast its direction of travel turns, rad/s: as fast as it does, round a bend. */ bending: number }
 export interface Exercise { name: string; stage: Stage; boxes: Box[]; reference: Reference; exit: Exit }
 
 const RATE = 120;
@@ -64,6 +64,8 @@ interface Motion {
   change: [number, number];
   /** Turning: rad for each metre travelled; or on the spot, rad/s entering and leaving. */
   bend: number;
+  /** Its direction of travel turns with it, round a bend; otherwise it turns as it rolls straight on. */
+  round?: boolean;
   spin?: [number, number];
   /** Wheel places in the formation, and heights they start at. */
   places: Vec2[];
@@ -86,7 +88,7 @@ function solve(d: RobotDesign, m: Motion): { reference: Reference; exit: Exit } 
   const speeds: { v: Vec2; w: number }[] = [];
   for (let i = 0; i < n; i++) {
     const t = i * dt, f = quint((t - m.change[0]) / (m.change[1] - m.change[0]));
-    const v = m.speed[0] + (m.speed[1] - m.speed[0]) * f, way = m.way[0] + wrap(m.way[1] - m.way[0]) * f;
+    const v = m.speed[0] + (m.speed[1] - m.speed[0]) * f, way = m.way[0] + wrap(m.way[1] - m.way[0]) * f + (m.round ? yaw - m.yaw : 0);
     const w = m.spin ? m.spin[0] + (m.spin[1] - m.spin[0]) * f : m.bend * v;
     const go: Vec2 = m.spin ? [0, 0] : [Math.cos(way), Math.sin(way)];
     const curl = m.spin ? Math.sign(m.spin[0] + m.spin[1]) : m.bend;
@@ -202,7 +204,7 @@ function solve(d: RobotDesign, m: Motion): { reference: Reference; exit: Exit } 
     });
   }
   const end = Math.round(m.length * RATE);
-  return { reference: { rate: RATE, from: 0, frames }, exit: { frame: end, velocity: speeds[end].v, turning: speeds[end].w } };
+  return { reference: { rate: RATE, from: 0, frames }, exit: { frame: end, velocity: speeds[end].v, turning: speeds[end].w, bending: m.round ? speeds[end].w : 0 } };
 }
 
 /** The same small seeded generator as yard.ts. */
@@ -251,7 +253,8 @@ export function exercises(d: RobotDesign, stage: Stage, count: number, seed: num
       } else {
         m.bend = u(0.3, 1.3) * (some(0.5) ? 1 : -1);
         m.speed = some(0.3) ? [0, slow()] : some(0.3) ? [slow(), 0] : [slow(), slow()];
-        name = 'Round a bend';
+        m.round = some(0.5);
+        name = m.round ? 'Round a bend' : 'Turn, rolling straight on';
       }
     } else if (stage === 'shift') {
       const v = some(0.4) ? 0 : u(0.05, 0.35), a = u(-Math.PI, Math.PI), far = u(0.03, 0.09), t = u(0.7, 1.2);

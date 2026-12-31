@@ -20,6 +20,9 @@ from dervish.follower import Follower
 from dervish.robot import MODELS
 
 HERE = Path(__file__).resolve().parent
+# Frames after its exit for which an exercise is still scored; it carries on for 300. With 60, a driver that bolted near the end
+# of its plan passed everything.
+CARRIED = 290
 POLICY = HERE / "policies" / "basics.json"
 
 
@@ -87,10 +90,10 @@ def test(a):
         until = env.exit_at[lane] - env.offset[lane]
         obs = env.get_observations()
         with torch.inference_mode():
-            for i in range(int(until.max()) + 60):
+            for i in range(int((until + CARRIED).max())):
                 raw = act(obs["policy"])
                 obs, _, done, extras = env.step(raw)
-                now = live & (i <= until + 60)                    # up to half a second after leaving
+                now = live & (i <= until + CARRIED)               # and on after leaving, nearly to the end
                 bad = now & done.bool() & ~extras["time_outs"].bool()
                 for k, v in env.why.items():
                     for s in set(stages):
