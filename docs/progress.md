@@ -423,9 +423,21 @@ through the pirouette unshoved (3 of 3) and the sill (6 of 6). Those travel, tur
 the next two stages do that on a bare floor: whole pirouettes, and stepping through, at 45 to 100% of the planner's joint speeds.
 
 **Halfway through that** (1,000 iterations, shoved, realistic sensing): stepping through is learned, 96.2% in MuJoCo and 10 of 10 in Rapier. Pirouettes
-aren't: 11.4% and 0 of 10. Without shoves, a slightly later driver got through 75% of the pirouettes it trained on, against 20% of new ones, so it
-was memorising the 60 it had. Arm speed, turning speed and wheel angles didn't explain which failed. Next it trains on 240, drawn more often.
+aren't: 11.4% and 0 of 10. Without shoves, a slightly later driver got through 75% of the pirouettes it trained on, against 20% of new ones, which looked
+like memorising the 60 it had. Arm speed, turning speed and wheel angles didn't explain which failed. Next it trains on 240, drawn more often.
 Whole courses still fail (0 of 50 over sill, platform, angled bar and stairs).
+
+**By the end of the stage** (2,500 iterations; now `training/policies/basics.json`) most new pirouettes worked, still learning from only 60. So it mainly
+needed longer, and memorising was at most part of it. Shoved, with realistic sensing:
+
+| | MuJoCo | Rapier |
+|---|---|---|
+| Pirouette | 72.9% | 8 of 10 |
+| Step through | 99.2% | 10 of 10 |
+| Everything (MuJoCo), other stages tried (Rapier) | 96.2% of 768 | 54 of 54 |
+
+Lifts slipped a little in MuJoCo (98.6 to 95.3%), as did single steps (100 to 96 to 97%); each is 2 or 3 failures, so it may be chance. Both pirouettes
+lost in Rapier went at about 3.5 s, shoved or not. The run on 240 pirouettes goes on from here.
 
 **Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 

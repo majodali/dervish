@@ -36,8 +36,8 @@ Updated 31 December 2026. Start here.
 ## Now: back to basics for the learned driver
 
 It learns simple exercises first, on a flat floor (`docs/progress.md`, step 9). Standing, rolling, turning, shifting weight, lifting
-and placing a wheel, lifting one while rolling, and single steps are steady in both simulators. Next: pirouettes and stepping through on a
-bare floor, then bars, platforms and stairs. It can't drive whole courses yet.
+and placing a wheel, lifting one while rolling, and single steps are steady in both simulators. So is stepping through on a
+bare floor, and most pirouettes there. Next: bars, platforms, then stairs. It can't drive whole courses yet.
 
 ## Answered: the rule-based driver needs perfect senses
 
