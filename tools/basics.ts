@@ -14,7 +14,7 @@ import { LANE, SEEN, SPOTS } from '../src/core/yard';
 import { mjcf } from './model';
 
 // With 24 of each to learn from, a driver memorised them: it put a wheel elsewhere 63% of the time in those, 25% in new ones.
-const COUNTS = { train: [4, 120, 120, 80, 120, 120, 120, 80, 80], test: [2, 10, 10, 8, 10, 10, 12, 16, 16] };
+const COUNTS = { train: [4, 120, 120, 80, 120, 120, 120, 80, 80, 60, 60], test: [2, 10, 10, 8, 10, 10, 12, 16, 16, 10, 10] };
 /** Exercises drawn by one process, from a seed of its own, and how many processes run at once. */
 const CHUNK = 20, AT_ONCE = 12;
 const SEEDS = { train: 1, test: 2 };

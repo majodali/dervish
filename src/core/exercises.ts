@@ -1,6 +1,7 @@
 /**
  * Basic exercises for a learned driver, simplest first: stand, roll, turn, shift weight, lift a wheel and put it down again,
- * and step one wheel up or down a single step. Each has a speed and direction for the hub to enter and to leave with, so that
+ * step one wheel up or down a single step, and cross nothing at all as the planner crosses obstacles: pirouetting, and stepping
+ * through. Each has a speed and direction for the hub to enter and to leave with, so that
  * exercises run into each other and stopping is only one way to end. Written as motions in time, not paths: the wheels keep
  * their places in a formation that travels, and the hub moves within it as balance needs (momentum.ts, as the planner does).
  *
@@ -13,14 +14,18 @@ import { loadsAt } from './dynamics';
 import { ZERO_JOINTS, footPose, reachWithin, type BodyPose, type FootPose, type LegJoints, type RobotState } from './kinematics';
 import { wrap } from './math';
 import { massHeight, misses, shiftsFor, type Moment } from './momentum';
-import { rollingLegs, type Plan } from './plan';
-import type { Frame, Reference } from './reference';
+import { defaultSettings } from './motors';
+import { makePlan, planAt, rollingLegs, type Plan } from './plan';
+import { reference as referenceOf, stretch, type Frame, type Reference } from './reference';
 import { between } from './smooth';
 import { defaultStairs } from './stairs';
+import { strides } from './stride-set';
+import type { ThroughParams } from './strides';
+import through from './through.json';
 import { validate } from './validate';
 
 type Vec2 = [number, number];
-export const STAGES = ['stand', 'roll', 'turn', 'shift', 'lift', 'place', 'roll and lift', 'step up', 'step down'] as const;
+export const STAGES = ['stand', 'roll', 'turn', 'shift', 'lift', 'place', 'roll and lift', 'step up', 'step down', 'pirouette', 'step through'] as const;
 export type Stage = (typeof STAGES)[number];
 
 /** Where the robot should be going when an exercise ends: the hub's speed (m/s, in the world's axes) and turning (rad/s). */
@@ -219,11 +224,34 @@ function random(seed: number): () => number {
 }
 
 /** Draws `count` exercises of a stage that the robot can do. */
+/** The planner's own way of crossing something, on a bare floor (it steps over a mat 1 mm thick, which is left out): the arms swing
+ *  fast on two wheels while it travels and turns. Some are slower than it would go. */
+function crossing(stage: 'pirouette' | 'step through', u: (a: number, b: number) => number, some: (p: number) => boolean): Exercise | null {
+  const settings = defaultSettings(), calm = some(0.3) ? 1 : u(0.45, 1), way = u(-Math.PI, Math.PI), far = u(1.5, 1.8), aside = u(-0.15, 0.15);
+  settings.speed = u(0.25, 0.5);
+  for (const k of ['yaw', 'elbow', 'slide', 'steer'] as const) settings.motors[k] *= calm;
+  const mat = { x: MIDDLE[0], y: MIDDLE[1], depth: 0.06, width: 1.6, height: 0.001, yaw: way + u(-0.5, 0.5) };
+  const end = (by: number, off: number): Vec2 => [MIDDLE[0] + by * Math.cos(way) - off * Math.sin(way), MIDDLE[1] + by * Math.sin(way) + off * Math.cos(way)];
+  const set = stage === 'step through' ? { ...strides, through: through as ThroughParams } : strides;
+  const plan = makePlan({ ...floorWith([mat]), path: [end(-far, aside), end(far, -aside)] }, set, settings);
+  const as = stage === 'pirouette' ? 'pirouette' : 'stepping through';
+  if (plan.problems.length || !plan.stepping.length || plan.poses.some((p) => p.problems.length) || !plan.manoeuvres.every((m) => m === as)) return null;
+  // Until it has stopped, or leaving while it still rolls.
+  const [from, stopped] = stretch(plan), after = planAt(plan, plan.stepping[plan.stepping.length - 1][1]).time;
+  const reference = referenceOf(plan, from, some(0.4) ? stopped : Math.min(stopped, after + u(1.5, 3)));
+  const exit = exitOf(reference), going = Math.hypot(...exit.velocity);
+  return { name: `${stage === 'pirouette' ? 'Pirouette' : 'Step through'} at ${Math.round(100 * calm)}% speed, leaving at ${going.toFixed(2)} m/s`, stage, boxes: [], reference, exit };
+}
+
 export function exercises(d: RobotDesign, stage: Stage, count: number, seed: number): Exercise[] {
   const r = random(seed * 101 + STAGES.indexOf(stage));
   const u = (a: number, b: number) => a + (b - a) * r();
   const some = (p: number) => r() < p;
   const out: Exercise[] = [];
+  if (stage === 'pirouette' || stage === 'step through') {
+    while (out.length < count) { const x = crossing(stage, u, some); if (x) out.push(x); }
+    return out;
+  }
   for (let tries = 0; out.length < count; tries++) {
     if (tries > count * 400) throw new Error(`${stage}: only ${out.length} of ${count} could be done`);
     const yaw = u(-Math.PI, Math.PI), way = u(-Math.PI, Math.PI);
@@ -331,6 +359,12 @@ export function exercises(d: RobotDesign, stage: Stage, count: number, seed: num
     out.push({ name: `${name}, leaving at ${going.toFixed(2)} m/s${Math.abs(exit.turning) > 0.01 ? ` and ${exit.turning.toFixed(2)} rad/s` : ''}`, stage, boxes, reference, exit });
   }
   return out;
+}
+
+/** What a stretch of any plan ends with, for a driver that sees its goal: going on as it is then. */
+export function exitOf({ frames, rate }: Reference): Exit {
+  const [a, b] = frames.slice(-2);
+  return { frame: frames.length - 1, velocity: [(b.p[0] - a.p[0]) * rate, (b.p[1] - a.p[1]) * rate], turning: (b.yaw - a.yaw) * rate, bending: 0 };
 }
 
 /** An exercise as a plan, for drawing it: its poses against time instead of distance. */

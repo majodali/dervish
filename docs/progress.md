@@ -367,9 +367,9 @@ way got 69 to 70% of a 56-lane yard it never trained on, whichever checkpoint wa
 nearly all the time.
 
 **The exercises** (`src/core/exercises.ts`, `npm run basics`), in order: stand, roll, turn, shift weight, lift a wheel, put a
-wheel somewhere else, lift one while rolling, then one wheel up or down a single step from different angles. Rolling ones mostly
-end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 844 to train on
-and 94 others for testing.
+wheel somewhere else, lift one while rolling, then one wheel up or down a single step from different angles, then pirouettes and stepping through with nothing in the way. Rolling ones mostly
+end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 964 to train on
+and 114 others for testing.
 
 **The driver** (`training/dervish/follower.py`, `training/basics.py`) differs from step 8's:
 - it sees two seconds of the plan ahead (it was half a second of which wheels are down), the goal, and which way each wheel points;
@@ -410,6 +410,14 @@ of the time, against under 2% in MuJoCo. The plan needs 6% at most: the legs pus
 - MuJoCo's wheels crept sideways under load, which let that relax. With firm grip (elliptic friction cones, `impratio` 10) the same
   driver strains 34 to 37% of the time there too. Training now uses firm grip (`grip` in `follower.py`).
 - 800 more iterations with firm grip took it off weight shifts but not off rolling lifts. The driver couldn't tell it was
-  straining, so it now also senses how hard its arms' motors work, as their controllers know from their current. Being trained.
+  straining, so it now also senses how hard its arms' motors work, as their controllers know from their current. That
+  solved it: with it and firm grip, 1.3% of the time in rolling lifts in Rapier, and none in the other exercises.
+
+**One wheel up or down a step** (3 to 19 cm, from different angles), with whole runs scored, 870 iterations into that stage: 97.5% and 98.7% in
+MuJoCo, 15 and 16 of 16 in Rapier, with realistic sensing and shoves. Everything earlier is still at 97% or better.
+
+**It can't drive whole courses yet.** It failed every run of the floor pirouette, stairs, sill, platform and angled bar, where step 8's driver gets
+through the pirouette unshoved (3 of 3) and the sill (6 of 6). Those travel, turn and swing the arms fast at once, on two wheels. So
+the next two stages do that on a bare floor: whole pirouettes, and stepping through, at 45 to 100% of the planner's joint speeds.
 
 `tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 137 tests pass.

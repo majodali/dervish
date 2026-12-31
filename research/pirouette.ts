@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { COURSES } from '../src/core/courses';
 import { PlanDriver } from '../src/core/driver';
 import { parseFlex, scaleFlex } from '../src/core/flex';
+import { exitOf } from '../src/core/exercises';
 import { LearnedFollower, type Policy } from '../src/core/learned';
 import { STRENGTH, defaultSettings } from '../src/core/motors';
 import { PhysicsSim } from '../src/core/physics-sim';
@@ -80,12 +81,12 @@ function shoves(run: number) {
   return most > 0 ? out : [];
 }
 
-interface Outcome { ok: boolean; why: string; far: number; time: number; strain: number; steps: number; rms: number }
+interface Outcome { ok: boolean; why: string; far: number; time: number; strain: number; steps: number; rms: number; shook: number }
 
 function drive(run: number, who: 'learned' | 'rules'): Outcome {
   const sim = new PhysicsSim(d, course, start, settings.motors, undefined, undefined, flex);
   const eyes = new Sensors(who === 'learned' ? learnedSensing : rulesSensing, seed * 1000 + run);
-  const learned = who === 'learned' ? new LearnedFollower(d, policy, ref, makeCourse(process.env.SENSE_NO_STAIRS ? { ...(course as Course), stairs: { ...(course as Course).stairs, risers: 0 } } : course as Course).heightAt) : null;
+  const learned = who === 'learned' ? new LearnedFollower(d, policy, ref, makeCourse(process.env.SENSE_NO_STAIRS ? { ...(course as Course), stairs: { ...(course as Course).stairs, risers: 0 } } : course as Course).heightAt, exitOf(ref)) : null;
   const rules = who === 'rules' ? new PlanDriver(d, settings, plan, true) : null;
   if (rules) {
     if (process.env.STEADY) rules.steady = Number(process.env.STEADY);
@@ -94,7 +95,8 @@ function drive(run: number, who: 'learned' | 'rules'): Outcome {
     (rules as any).last = (rules as any).target(s0);
   }
   const pushes = shoves(run);
-  let far = 0, strain = 0, steps = 0, rms = 0, why = '';
+  let far = 0, strain = 0, steps = 0, rms = 0, shook = 0, shakes = 0, why = '';
+  let before: number[] | null = null;
   let t = 0;
   const limit = (window[1] - window[0]) + (rules ? 6 : 0);
   while (t < limit) {
@@ -112,7 +114,13 @@ function drive(run: number, who: 'learned' | 'rules'): Outcome {
     steps++;
     if (sim.efforts.some((e) => Math.abs(e.yaw) >= 0.95 * STRENGTH.yaw || Math.abs(e.elbow) >= 0.95 * STRENGTH.elbow)) strain++;
     for (const e of sim.efforts) rms += (e.yaw / STRENGTH.yaw) ** 2 / 2 + (e.elbow / STRENGTH.elbow) ** 2 / 2;
-    const { body } = sim.senses();
+    const { body, velocity } = sim.senses();
+    if (learned && k > 0 && k + 2 < ref.frames.length) {
+      // The hub's acceleration, other than the plan's.
+      const [a, b, c] = [k, k + 1, k + 2].map((i) => ref.frames[i].p);
+      if (before) { shook += [0, 1].reduce((s, i) => s + ((velocity[i] - before![i]) * ref.rate - (c[i] - 2 * b[i] + a[i]) * ref.rate ** 2) ** 2, 0); shakes++; }
+      before = [...velocity];
+    }
     const want = learned ? ref.frames[Math.min(k + 1, ref.frames.length - 1)] : { p: rules!.expected.p, yaw: rules!.expected.yaw, lift: planAt(plan, rules!.s).feet.map((f) => (f.planted ? 0 : 1)) };
     const away = Math.hypot(body.p[0] - want.p[0], body.p[1] - want.p[1]);
     far = Math.max(far, away);
@@ -126,7 +134,7 @@ function drive(run: number, who: 'learned' | 'rules'): Outcome {
   if (!why && rules && rules.s < s1) why = 'too slow';
   if (!why && !sim.pressing.every((p) => p > 1)) why = 'not on three wheels at the end';
   sim.free();
-  return { ok: !why, why, far, time: t, strain, steps, rms };
+  return { ok: !why, why, far, time: t, strain, steps, rms, shook: shook / Math.max(1, shakes) };
 }
 
 if (named) console.log(`${named}, never trained on: ${window[0].toFixed(1)} to ${window[1].toFixed(1)} s of its plan`);
@@ -143,5 +151,5 @@ for (const driver of who === 'both' ? ['learned', 'rules'] as const : [who]) {
   const steps = results.reduce((s, r) => s + r.steps, 0);
   console.log(`${driver}: got through ${ok.length} of ${runs}; furthest from the plan's hub: median ${(far[runs >> 1] * 1000).toFixed(0)} mm, worst ${(far[runs - 1] * 1000).toFixed(0)} mm; `
     + `time ${(ok.reduce((s, r) => s + r.time, 0) / Math.max(1, ok.length)).toFixed(2)} s; arms at 95% of strength ${((100 * results.reduce((s, r) => s + r.strain, 0)) / steps).toFixed(1)}% of the time, `
-    + `rms ${Math.sqrt(results.reduce((s, r) => s + r.rms, 0) / steps / 3).toFixed(2)}`);
+    + `${driver === 'learned' ? `shaking ${Math.sqrt(results.reduce((s, r) => s + r.shook, 0) / runs).toFixed(2)} m/s2, ` : ''}rms ${Math.sqrt(results.reduce((s, r) => s + r.rms, 0) / steps / 3).toFixed(2)}`);
 }
