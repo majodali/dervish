@@ -1,10 +1,12 @@
 /**
  * Writes the basic exercises (src/core/exercises.ts) for training: training/models/basics.*, and basics-test.* drawn with
  * another seed and never trained on. Run: npm run basics, after npm run mjcf (it adds to robot.json).
+ * What it draws stays in training/models/.basics-*; with KEEP=1 it uses those again and draws only what is missing. Only right if
+ * src/core/exercises.ts hasn't changed since for those stages.
  * With a stage's number, `train` or `test`, and a chunk's number, it only works out those exercises, for the run that asked.
  */
 import { spawn } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync, writeFileSync, writeSync } from 'node:fs';
 import { makeCourse } from '../src/core/course';
 import { STAGES, exercises, floorWith, type Exercise } from '../src/core/exercises';
 import { ZERO_JOINTS } from '../src/core/kinematics';
@@ -14,7 +16,7 @@ import { LANE, SEEN, SPOTS } from '../src/core/yard';
 import { mjcf } from './model';
 
 // With 24 of each to learn from, a driver memorised them: it put a wheel elsewhere 63% of the time in those, 25% in new ones.
-const COUNTS = { train: [4, 120, 120, 80, 120, 120, 120, 80, 80, 60, 60], test: [2, 10, 10, 8, 10, 10, 12, 16, 16, 10, 10] };
+const COUNTS = { train: [4, 120, 120, 80, 120, 120, 120, 80, 80, 240, 60], test: [2, 10, 10, 8, 10, 10, 12, 16, 16, 10, 10] };
 /** Exercises drawn by one process, from a seed of its own, and how many processes run at once. */
 const CHUNK = 20, AT_ONCE = 12;
 const SEEDS = { train: 1, test: 2 };
@@ -36,6 +38,7 @@ if (stage !== undefined) {
   const worker = async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
       const [which, i, c] = job;
+      if (process.env.KEEP && existsSync(part(which, i, c))) continue;
       await new Promise<void>((done, fail) => {
         spawn(process.execPath, [process.argv[1], String(i), which, String(c)], { stdio: 'inherit' }).on('exit', (code) => (code ? fail(new Error(`${which} ${STAGES[i]} failed`)) : done()));
       });
@@ -46,7 +49,7 @@ if (stage !== undefined) {
 }
 
 function write(which: Which, name: string) {
-  const all = STAGES.flatMap((_, i) => chunks(which, i).flatMap((c) => { const x = JSON.parse(readFileSync(part(which, i, c), 'utf8')) as Exercise[]; rmSync(part(which, i, c)); return x; }));
+  const all = STAGES.flatMap((_, i) => chunks(which, i).flatMap((c) => { const x = JSON.parse(readFileSync(part(which, i, c), 'utf8')) as Exercise[]; return x; }));
   // Exercises on the bare floor share the first place; each step has its own.
   let next = 1;
   const place = all.map((x) => (x.boxes.length ? next++ : 0));
@@ -65,11 +68,16 @@ function write(which: Which, name: string) {
     for (let i = 0; i < size[0]; i++) for (let j = 0; j < size[1]; j++) grid[k++] = Math.round(1000 * Math.max(0, heightAt!(from[0] + i * step, from[1] + j * step)));
   }
   writeFileSync(`training/models/${name}-heights.bin`, new Uint8Array(grid.buffer));
-  writeFileSync(`training/models/${name}.json`, JSON.stringify({
+  // Written an exercise at a time: all together it is longer than a string can be.
+  const file = openSync(`training/models/${name}.json`, 'w');
+  const head = JSON.stringify({
     note: 'Made by tools/basics.ts from src/core/exercises.ts; don\'t edit.', laneWidth: LANE, stages: STAGES,
     heights: { file: `${name}-heights.bin`, from, step, size, places: courses.length, spots: SPOTS, seen: SEEN },
-    lanes: all.map((x, i) => ({ name: x.name, stage: x.stage, place: place[i], exit: x.exit, boxes: x.boxes, ...x.reference,
-      frames: x.reference.frames.map((q) => ({ ...q, p: [q.p[0], q.p[1] + place[i] * LANE, q.p[2]] })) })),
-  }));
+  });
+  writeSync(file, `${head.slice(0, -1)},"lanes":[`);
+  all.forEach((x, i) => writeSync(file, (i ? ',' : '') + JSON.stringify({ name: x.name, stage: x.stage, place: place[i], exit: x.exit, boxes: x.boxes, ...x.reference,
+    frames: x.reference.frames.map((q) => ({ ...q, p: [q.p[0], q.p[1] + place[i] * LANE, q.p[2]] })) })));
+  writeSync(file, ']}');
+  closeSync(file);
   console.log(`${name}: ${all.length} exercises in ${courses.length} places, ${all.reduce((n, x) => n + x.reference.frames.length, 0)} frames`);
 }

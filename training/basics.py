@@ -36,13 +36,16 @@ def config():
     return c
 
 
-def lanes_upto(name, stage):
+def lanes_upto(name, stage, more=""):
     ref = json.loads((MODELS / f"{name}.json").read_text())
     use = ref["stages"][:ref["stages"].index(stage) + 1]
     stages = [x["stage"] for x in ref["lanes"]]
     count = {s: stages.count(s) for s in use}
     lanes = [i for i, s in enumerate(stages) if s in use]
     share = {s: 0.3 if s == "stand" else 2.0 if s == use[-1] else 1.0 for s in use}
+    for part in filter(None, more.split(",")):
+        s, by = part.split(":")
+        share[s] = float(by)
     return lanes, [share[stages[i]] / count[stages[i]] for i in lanes], [stages[i] for i in lanes], use
 
 
@@ -55,7 +58,7 @@ def save(actor, path):
 
 def train(a):
     from rsl_rl.runners import OnPolicyRunner
-    lanes, weights, _, use = lanes_upto("basics", a.upto)
+    lanes, weights, _, use = lanes_upto("basics", a.upto, a.share)
     env = Follower(num_envs=a.envs, seed=int(time.time()) % 100000, course="basics", reference="basics.json", lanes=lanes, weights=weights, focus=a.focus, aloft=a.aloft, from_start=0.2)
     log = HERE / "runs" / "basics" / (time.strftime("%Y-%m-%d_%H-%M-%S") + "-" + a.upto.replace(" ", "-"))
     runner = OnPolicyRunner(env, config(), str(log), device="cuda")
@@ -133,6 +136,7 @@ if __name__ == "__main__":
     p.add_argument("--resume")
     p.add_argument("--focus", type=float, default=0.0)
     p.add_argument("--aloft", type=float, default=0.5, help="share of starts partway that have a wheel up, or nearly")
+    p.add_argument("--share", default="", help="how often to draw stages, others being 1 and the newest 2, as in pirouette:4,stand:0.3")
     p.add_argument("--out")
     p.add_argument("--explore", type=float, help="after --resume, widen exploration to at least this")
     p.add_argument("--seen", action="store_true")
