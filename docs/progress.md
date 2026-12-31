@@ -355,3 +355,49 @@ and the driver should be reliable first.
 **To see it:** on the drive page, choose any course that steps, such as "Up the stairs", and tick "Learned: follow the plan".
 The step 7 driver takes the training-yard lanes it knows (with "Step through single obstacles" ticked) and the floor
 pirouette.
+
+### Step 9: back to basics (31 December 2026, in progress)
+
+Even the floor pirouette was unsteady, so training starts again with simple exercises on a flat floor, and moves on when they are
+steady in both simulators.
+
+**A correction to step 8.** Its lanes were cut off a second after the last step, while the robot was still rolling, so its
+scores (84.8% in MuJoCo, and the Rapier table) are too generous. Run on until the robot has stopped (`stretch()`), a driver trained that
+way got 69 to 70% of a 56-lane yard it never trained on, whichever checkpoint was tested. An arm's corrections were at their limit
+nearly all the time.
+
+**The exercises** (`src/core/exercises.ts`, `npm run basics`), in order: stand, roll, turn, shift weight, lift a wheel, put a
+wheel somewhere else, lift one while rolling, then one wheel up or down a single step from different angles. Rolling ones mostly
+end on the move. Each has a goal: the hub's speed, direction and turning on leaving, and the wheels' places. There are 764 to train on
+and 94 others for testing.
+
+**The driver** (`training/dervish/follower.py`, `training/basics.py`) differs from step 8's:
+- it sees two seconds of the plan ahead (it was half a second of which wheels are down), the goal, and which way each wheel points;
+- its reward looks about 3 s ahead (it was 0.8 s);
+- it is rewarded for keeping the plan's speed and height and for little rocking, and pays for asking beyond its limits;
+- a lifted leg may swing as a counterweight, and is held close to the plan only for 0.15 s after lifting and before landing. Before,
+  straying from the plan cost a lifted leg's arms 25 times what it cost a standing leg's, all the time.
+
+**What went wrong on the way:**
+1. Wheels pointing along the line between them can't catch a tilt. Lifting exercises now have them within 30° of square to it.
+2. With less exploration (entropy 0.001, first spread 0.3 to 0.4) no driver learned to balance. This is by elimination: each of the
+   other changes was tried alone and did no harm.
+3. With 24 exercises of a kind it learned them by heart: 63% of placings it knew, 25% of new ones. There are now 120 of most.
+4. It crouched by 10 to 25 mm, and raised wheels touched the floor, until height was rewarded.
+5. It wasn't told which way its wheels point. At one point it did 77% of lifts one way round and 27% the other. It was
+   closing that gap unaided, so how much the new input helped isn't known.
+
+**Results** on exercises it never trained on, with realistic sensing, shoves and bending parts (`training/policies/basics.json`):
+
+| | MuJoCo, 1,024 runs | Rapier |
+|---|---|---|
+| Stand, roll, turn, shift weight | 100% | 30 of 30 |
+| Lift and hold | 97.1% | 10 of 10 |
+| Put a wheel somewhere else | 99.4% | 10 of 10 |
+
+In Rapier, unshoved with perfect sensing, the hub shakes at 0.03 to 0.19 m/s². The step 8 driver shook at 1.3 to 1.4 on the
+floor pirouette, a harder manoeuvre, so the two can't be compared directly yet.
+
+Not solved: in Rapier an arm is at 95% of its strength 9% of the time when rolling, mostly in quick changes of direction.
+
+`tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 135 tests pass.

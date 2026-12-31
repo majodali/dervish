@@ -10,6 +10,7 @@ import { footPose, legPoints, mountAngle, type RobotState } from './kinematics';
 import { SEEN, SPOTS } from './yard';
 import { wrap } from './math';
 import type { Plan } from './plan';
+import type { Exit } from './exercises';
 import type { Reference } from './reference';
 
 export interface Policy {
@@ -23,6 +24,8 @@ export interface Policy {
   hubScale: number[];
   liftedArms: number;
   rate: number;
+  /** 'ahead': it sees two seconds of the plan and the goal it leaves with (training/dervish/follower.py). */
+  sees?: 'ahead';
 }
 
 /** Where training balances: the pose at which the first two-wheel stretch of a plan has its lifted wheel highest. */
@@ -103,6 +106,8 @@ export class LearnedBalancer implements Driver {
 
 /** Frames of the plan ahead at which the follower is told which wheels are down: now, and a quarter and half a second on. */
 const AHEAD = [0, 30, 60];
+/** Frames ahead at which a follower that sees ahead is shown the plan. As LOOK in training/dervish/follower.py. */
+const LOOK = [15, 30, 60, 120, 240];
 
 /**
  * Follows a plan's reference (`reference.ts`) from its first frame, at the plan's timing: the plan's speeds and efforts, and the
@@ -117,11 +122,44 @@ export class LearnedFollower implements Driver {
 
   /** `ground`: the ground's height anywhere, for a policy that senses it (one that takes more than 69 inputs). */
   constructor(private readonly design: RobotDesign, private readonly policy: Policy, readonly ref: Reference,
-    private readonly ground?: (x: number, y: number) => number) {}
+    private readonly ground?: (x: number, y: number) => number, private readonly exit?: Exit) {}
 
   get finished() { return this.frame >= this.ref.frames.length - 1; }
 
   private at(k: number) { return this.ref.frames[Math.min(this.ref.frames.length - 1, k)]; }
+
+  /** The hub's planned speed at a frame, in the world's axes. */
+  private going(k: number) {
+    const last = this.ref.frames.length - 1, i = Math.min(k, last - 1), [a, b] = [this.at(i), this.at(i + 1)];
+    return [(b.p[0] - a.p[0]) * this.ref.rate, (b.p[1] - a.p[1]) * this.ref.rate];
+  }
+
+  /** Where the plan has each wheel from the hub, in the axes of a body facing `yaw`, and how far below it. */
+  private wheels(k: number, yaw: number): number[] {
+    const f = this.at(k), d = this.design;
+    return f.joints.flatMap(([y, elbow, slide], leg) => {
+      const m = mountAngle(d, leg) + f.yaw, A = m + y, O = A + elbow;
+      return [...heading(yaw, [d.hipRadius * Math.cos(m) + d.thigh * Math.cos(A) + d.forearm * Math.cos(O), d.hipRadius * Math.sin(m) + d.thigh * Math.sin(A) + d.forearm * Math.sin(O)]), 0.3 - slide];
+    });
+  }
+
+  /** Which way each wheel rolls, from the body. */
+  private pointing(s: Senses): number[] {
+    return s.legs.flatMap((j, leg) => { const a = mountAngle(this.design, leg) + j.yaw + j.elbow + j.steer; return [Math.cos(a), Math.sin(a)]; });
+  }
+
+  /** The next two seconds of the plan, and the goal: the speed, direction and turning to leave with, when, and the wheels' places then. */
+  private lookAhead(yaw: number): number[] {
+    if (!this.exit) throw new Error('This policy sees its goal: give LearnedFollower the exit');
+    const now = this.at(this.frame), { exit } = this;
+    return [
+      ...LOOK.flatMap((a) => {
+        const k = this.frame + a, f = this.at(k);
+        return [...f.planted.map(Number), ...heading(yaw, [f.p[0] - now.p[0], f.p[1] - now.p[1]]), f.yaw - now.yaw, ...heading(yaw, this.going(k)), ...this.wheels(k, yaw)];
+      }),
+      ...heading(yaw, exit.velocity), exit.turning, Math.max(0, Math.min(4, (exit.frame - this.frame) / this.ref.rate)) / 4, ...this.wheels(exit.frame, yaw),
+    ];
+  }
 
   observe(s: Senses): number[] {
     const { pitch, roll, yaw } = s.body;
@@ -133,12 +171,12 @@ export class LearnedFollower implements Driver {
     });
     const rate = this.ref.rate;
     const plan = [
-      ...AHEAD.flatMap((a) => this.at(this.frame + a).planted.map(Number)),
+      ...(this.policy.sees ? [0] : AHEAD).flatMap((a) => this.at(this.frame + a).planted.map(Number)),
       ...heading(yaw, [(next.p[0] - now.p[0]) * rate, (next.p[1] - now.p[1]) * rate]), (next.yaw - now.yaw) * rate,
       ...heading(yaw, [now.p[0] - s.body.p[0], now.p[1] - s.body.p[1]]),
       wrap(now.yaw - yaw),
     ];
-    const out = [...body, ...this.history.flat(), ...off, ...s.touching.map(Number), ...this.actions, ...plan];
+    const out = [...body, ...this.history.flat(), ...off, ...s.touching.map(Number), ...this.actions, ...plan, ...(this.policy.sees ? [...this.lookAhead(yaw), ...this.pointing(s)] : [])];
     if (this.policy.mean.length > out.length) {
       // The ground's height at SPOTS around each wheel, turned with the body, above the wheel's bottom (as training/dervish/pirouette.py).
       if (!this.ground) throw new Error('This policy senses the ground: give LearnedFollower the ground height');

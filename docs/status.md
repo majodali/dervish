@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 30 December 2026. Start here.
+Updated 31 December 2026. Start here.
 
 ## Decided
 
@@ -21,7 +21,7 @@ Updated 30 December 2026. Start here.
 
 ## Working
 
-- Planning and driving with weight, up and down stairs and over obstacles. All 131 tests pass.
+- Planning and driving with weight, up and down stairs and over obstacles. All 135 tests pass.
 - Shoved drives on the usual stairs: 372 of 390 arrive (187 of 195 up, 185 of 195 down), with the stride `now3`, in use since 19 December.
 - Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
 
@@ -32,6 +32,11 @@ Updated 30 December 2026. Start here.
 - Nudged drives over the low platform: 48 of 48 arrive.
 - Weakest: climbing treads under 229 mm, which are narrower than the 10" we design for. At 216 and 222 mm, 10 of 12 arrive.
 - The tuner drives each stride ten times up and ten times down before accepting it, and searches again if fewer than eight arrive either way.
+
+## Now: back to basics for the learned driver
+
+It learns simple exercises first, on a flat floor (`docs/progress.md`, step 9). Standing, rolling, turning, shifting weight, and lifting
+and placing a wheel are steady in both simulators. Next: lifting while rolling, single steps, then bars, platforms and stairs.
 
 ## Answered: the rule-based driver needs perfect senses
 

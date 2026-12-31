@@ -294,3 +294,16 @@ stairs and over the sill, it does far better in MuJoCo than in Rapier. Step 7's 
 
 Try it: on the drive page, choose "Up the stairs" or any other course that steps, and tick **Learned: follow the plan**. In
 Node: `COURSE=<name> POLICY=training/policies/general.json npm run research -- pirouette`.
+
+These results are too generous: the lanes ended while the robot was still rolling. See step 9 in `docs/progress.md`.
+
+## Step 9: basic exercises (31 December 2026, in progress)
+
+    npm run mjcf && npm run basics          # models/basics.* and basics-test.*, about 5 minutes
+    training/.venv/bin/python training/basics.py train --upto place
+    training/.venv/bin/python training/basics.py test training/policies/basics.json --upto place
+
+`--upto` names the last stage to include. For the next stage, carry on with `--resume <run>/final.pt --explore 0.3`. A run writes
+`policies/basics.json`, or `--out`. In Rapier: `STAGES=lift,place FLEX=draft npm run research -- basics`.
+
+After changing what the follower sees, change `src/core/learned.ts` to match and run `training/fixture.py`; the tests compare them.

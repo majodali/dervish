@@ -48,9 +48,11 @@ def quat_z(angle):
 
 class Pirouette(Balance):
     """A vectorised environment in rsl-rl's form. Shares Balance's sensing, shoves, contacts, motors and springs."""
+    # What an action of 1 asks of each leg, and of the arms of one in the air.
+    scales, lifted_arms = SCALE, LIFTED_ARMS
 
     def __init__(self, num_envs=4096, device="cuda", seed=1, shove=0.15, sensing=(0.0, 1.5), delay=(0, 2), randomise=True,
-                 flex=True, stiff=STIFF, play=PLAY, from_start=0.3, course=COURSE, reference="pirouette.json", lanes=None, weights=None, see_ground=True, focus=0.0):
+                 flex=True, stiff=STIFF, play=PLAY, from_start=0.3, course=COURSE, reference="pirouette.json", lanes=None, weights=None, see_ground=True, focus=0.0, aloft=0.0):
         self.num_envs, self.device = num_envs, device
         self.shove_most, self.sensing_range, self.delay_range, self.randomise = shove, sensing, delay, randomise
         self.stiff_range, self.play_range, self.from_start = stiff, play, from_start
@@ -77,6 +79,8 @@ class Pirouette(Balance):
         # `focus`: of the runs that start partway, the share that start shortly before somewhere robots fall often. Falls and time
         # spent are counted for each stretch of BIN frames, older ones fading.
         self.focus = focus
+        # `aloft`: the share that start with a wheel up, or up to 0.3 s before: balancing is the hard part, and little of the time.
+        self.aloft = aloft
         self.lane_of = torch.repeat_interleave(torch.arange(len(sizes), device=dev), self.length)
         self.falls = torch.zeros(len(f) // BIN + 1, device=dev)
         self.spent = torch.zeros_like(self.falls)
@@ -99,6 +103,9 @@ class Pirouette(Balance):
             self.lane_place = t([every[i]["place"] for i in chosen], torch.long)
             self.lane_width = ref["laneWidth"]
             self.wheel_ids = t([mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, f"wheel{leg}") for leg in range(3)], torch.long)
+        self._more(ref, [every[i] for i in chosen], f)
+        if aloft > 0:
+            self._find_aloft()
         self.cfg = {"course": course, "reference": reference, "lanes": self.lane_names, "flex": flex, "frames": self.frames, "sees_ground": hm is not None}
         self.dt = 1 / RATE
         self.ticks = int(round(self.dt / model.opt.timestep))
@@ -167,6 +174,19 @@ class Pirouette(Balance):
         self.reset_where(torch.ones(n, dtype=torch.bool, device=dev))
         self.obs = self._observe(self._truth())
 
+    def _more(self, ref, lanes, frames):
+        """For kinds of follower that need more from the reference."""
+
+    def _find_aloft(self):
+        up = (~self.ref_planted).any(-1)
+        soon = up.clone()
+        for a in range(4, 37, 4):
+            soon |= up[self._later(torch.arange(self.frames, device=self.device), a)]
+        # As likely as their exercises are, however long each has a wheel up.
+        weight = soon.float()
+        each = torch.zeros(len(self.length), device=self.device).index_add_(0, self.lane_of, weight)
+        self.aloft_weight = weight / each[self.lane_of].clamp(min=1) * self.lane_weights[self.lane_of]
+
     # The plan
     @property
     def frame(self):
@@ -217,6 +237,12 @@ class Pirouette(Balance):
             early = torch.minimum(early, self.length[near] - RATE // 2)
             pick = self._u(k) < self.focus
             lane, at = torch.where(pick, near, lane), torch.where(pick, early, at)
+        if self.aloft > 0:
+            where = torch.multinomial(self.aloft_weight, k, replacement=True, generator=self.gen)
+            pick = self._u(k) < self.aloft
+            near = self.lane_of[where]
+            lane = torch.where(pick, near, lane)
+            at = torch.where(pick, torch.minimum(where - self.offset[near], self.length[near] - RATE // 2), at)
         at = torch.where(self._u(k) < self.from_start, torch.zeros_like(at), at)
         self.lane[ids] = lane
         self.start[ids] = at
@@ -362,8 +388,8 @@ class Pirouette(Balance):
         n = actions.shape[0]
         k = self.frame
         planted = self.ref_planted[k] if planted is None else planted
-        scale = SCALE.to(self.device).expand(n, 3, 5).clone()
-        scale[:, :, :2] = torch.where(planted[:, :, None], scale[:, :, :2], torch.full_like(scale[:, :, :2], LIFTED_ARMS))
+        scale = self.scales.to(self.device).expand(n, 3, 5).clone()
+        scale[:, :, :2] = torch.where(planted[:, :, None], scale[:, :, :2], torch.full_like(scale[:, :, :2], self.lifted_arms))
         a = actions[:, :15].reshape(n, 3, 5) * scale
         hub = actions[:, 15:18] * self.hub_scale
         q = joints.reshape(n, 3, 5)

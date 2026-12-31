@@ -8,6 +8,9 @@ import { initCollision } from '../src/core/validate';
 import type { Reference } from '../src/core/reference';
 import { legPoints, type RobotState } from '../src/core/kinematics';
 import { strides } from '../src/core/stride-set';
+import { makeCourse } from '../src/core/course';
+import { floorWith } from '../src/core/exercises';
+import recorded from './fixtures/follower.json';
 
 const d = strides.design;
 const legs = [
@@ -98,5 +101,29 @@ describe('learned driver', () => {
       });
       expect(f.frame).toBe(1);
     });
+  });
+
+  // Written by training/fixture.py. A driver given other inputs here than it trained with would fail for no visible reason.
+  it.each(recorded.map((r) => [r.stage, r] as const))('sees what it saw in training: %s', (_, r) => {
+    const n = r.obs.length;
+    const p: Policy = { ...policy, sees: 'ahead', mean: new Array(n).fill(0), std: new Array(n).fill(1) };
+    const frames: Reference['frames'] = new Array(r.count);
+    for (const [k, f] of Object.entries(r.frames)) frames[Number(k)] = f as unknown as Reference['frames'][number];
+    const legs = r.joints.map(([yaw, elbow, slide, steer]) => ({ yaw, hip: 0, knee: 0, elbow, slide, steer }));
+    const height = makeCourse(floorWith(r.boxes as never)).heightAt!;
+    const see = (ground: (x: number, y: number) => number) => {
+      const f = new LearnedFollower(d, p, { rate: r.rate, from: 0, frames } as unknown as Reference, ground, r.exit as never);
+      f.frame = r.frame;
+      // What it remembers: the last two body readings, which wheels touch, and its last actions.
+      Object.assign(f, { history: [r.obs.slice(7, 14), r.obs.slice(14, 21)], actions: r.obs.slice(36, 54) });
+      return f.observe({ body: r.body as never, legs, touching: r.obs.slice(33, 36).map(Boolean) as never, velocity: r.velocity as never, tipping: r.tipping as never });
+    };
+    // Training reads the ground from a grid, so within a cell of an edge it sees a height between the two levels.
+    const near = (pick: (...h: number[]) => number) => (x: number, y: number) =>
+      pick(...[-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => height(x + i * r.groundStep, y + j * r.groundStep))));
+    const [low, high] = [see(near(Math.min)), see(near(Math.max))];
+    expect(low.length).toBe(n);
+    const off = r.obs.map((v, i) => [i, v, low[i], high[i]]).filter(([, v, a, b]) => v < a - 2e-3 || v > b + 2e-3);
+    expect(off).toEqual([]);
   });
 });
