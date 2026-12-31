@@ -80,7 +80,7 @@ function tyre(d: RobotDesign, axle: Vec3): string {
 }
 
 /** `course`: what to stand on; null for a bare floor, as for learning to balance, or boxes on a bare floor, as in the yard. */
-export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeof makeCourse>[0] | Box[] | Course[] | null, title: string, flex = false): string {
+export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeof makeCourse>[0] | Box[] | Course[] | null, title: string, flex = false, at: (place: number) => [number, number] = (i) => [0, i * LANE]): string {
   for (const k of Object.keys(named)) delete named[k];
   const parts = robotParts(d, state);
   const { mass } = d;
@@ -129,9 +129,9 @@ export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeo
   });
   const ground = 'contype="1" conaffinity="2"';
   const world = course === null ? `<geom name="floor" type="plane" size="6 6 0.1" ${ground}/>`
-    : Array.isArray(course) && course.length && 'stairs' in course[0] ? [`<geom name="floor" type="plane" size="8 ${Math.ceil(course.length * LANE + 10)} 0.1" ${ground}/>`,
-      // The yard: each place's obstacles, but the floor, which the plane stands for, moved LANE further left than the last.
-      ...(course as Course[]).flatMap((c, i) => makeCourse(c).obstacles.filter((o) => o.name !== 'floor' && (c.stairs.risers > 0 || o.kind === 'box') && o.shape.type !== 'wheel').map((o) => geom(o, [0, -i * LANE, 0], ground)))].join('\n    ')
+    : Array.isArray(course) && course.length && 'stairs' in course[0] ? [`<geom name="floor" type="plane" size="8 ${Math.ceil(Math.max(...course.map((_, i) => at(i)[1])) + LANE + 10)} 0.1" ${ground}/>`,
+      // The yard: each place's obstacles, but the floor, which the plane stands for, moved LANE further left than the last, or where `at` says.
+      ...(course as Course[]).flatMap((c, i) => makeCourse(c).obstacles.filter((o) => o.name !== 'floor' && (c.stairs.risers > 0 || o.kind === 'box') && o.shape.type !== 'wheel').map((o) => geom(o, [-at(i)[0], -at(i)[1], 0], ground)))].join('\n    ')
     : Array.isArray(course) ? [`<geom name="floor" type="plane" size="8 ${Math.ceil(Math.max(40, ...(course as Box[]).map((b) => Math.abs(b.y) + 10)))} 0.1" ${ground}/>`, ...makeCourse({ stairs: defaultStairs(), boxes: course as Box[] }).obstacles
       .filter((o) => o.kind === 'box').map((o) => geom(o, [0, 0, 0], ground))].join('\n    ')
     : makeCourse(course).obstacles.filter((o) => o.shape.type !== 'wheel')

@@ -105,7 +105,8 @@ class Pirouette(Balance):
             self.ground_from, self.ground_step, self.ground_seen = hm["from"], hm["step"], hm["seen"]
             self.spots = t(hm["spots"])                         # 9, 2: ahead, left of each wheel, m
             self.lane_place = t([every[i]["place"] for i in chosen], torch.long)
-            self.lane_width = ref["laneWidth"]
+            # Where each lane's place is: laid out in a square (tools/basics.ts), or in a row (tools/mjcf.ts).
+            self.lane_at = t([every[i].get("at") or [0.0, every[i]["place"] * ref["laneWidth"]] for i in chosen])
             self.wheel_ids = t([mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, f"wheel{leg}") for leg in range(3)], torch.long)
         self._more(ref, [every[i] for i in chosen], f)
         if aloft > 0:
@@ -368,8 +369,9 @@ class Pirouette(Balance):
         c, s = torch.cos(yaw)[:, None, None], torch.sin(yaw)[:, None, None]
         sx, sy = self.spots[:, 0], self.spots[:, 1]
         place = self.lane_place[self.lane]
-        x = w[:, :, 0:1] + c * sx - s * sy
-        y = w[:, :, 1:2] - (place * self.lane_width)[:, None, None] + s * sx + c * sy
+        at = self.lane_at[self.lane]
+        x = w[:, :, 0:1] - at[:, 0, None, None] + c * sx - s * sy
+        y = w[:, :, 1:2] - at[:, 1, None, None] + s * sx + c * sy
         g = self.ground
         fi = ((x - self.ground_from[0]) / self.ground_step).clamp(0, g.shape[1] - 1.001)
         fj = ((y - self.ground_from[1]) / self.ground_step).clamp(0, g.shape[2] - 1.001)

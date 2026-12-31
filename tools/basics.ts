@@ -13,13 +13,15 @@ import { STAGES, exercises, floorWith, type Exercise } from '../src/core/exercis
 import { ZERO_JOINTS } from '../src/core/kinematics';
 import { strides } from '../src/core/stride-set';
 import { initCollision } from '../src/core/validate';
-import { LANE, SEEN, SPOTS } from '../src/core/yard';
+import { SEEN, SPOTS } from '../src/core/yard';
 import { mjcf } from './model';
 
 // With 24 of each to learn from, a driver memorised them: it put a wheel elsewhere 63% of the time in those, 25% in new ones.
 const COUNTS = { train: [4, 120, 120, 80, 120, 120, 120, 80, 80, 240, 60, 160, 120], test: [2, 10, 10, 8, 10, 10, 12, 16, 16, 10, 10, 12, 12] };
 /** Exercises drawn by one process, from a seed of its own, and how many processes run at once. */
 const CHUNK = 20, AT_ONCE = 12;
+/** Metres between the middles of places next to each other. */
+const APART = 8;
 const SEEDS = { train: 1, test: 2 };
 type Which = keyof typeof COUNTS;
 const part = (which: Which, stage: number, chunk: number) => `training/models/.basics-${which}-${stage}-${chunk}.json`;
@@ -52,17 +54,21 @@ if (stage !== undefined) {
 function write(which: Which, name: string) {
   const all = STAGES.flatMap((_, i) => chunks(which, i).flatMap((c) => { const x = JSON.parse(readFileSync(part(which, i, c), 'utf8')) as Exercise[]; return x; }));
   // Exercises on the bare floor share the first place; each step has its own.
+  const from = [-6, -3];
   let next = 1;
   const place = all.map((x) => (x.boxes.length ? next++ : 0));
   const courses = [floorWith([]), ...all.filter((x) => x.boxes.length).map((x) => floorWith(x.boxes))];
+  // In a square around the origin. In a row, 441 places reached 2.6 km, where 32-bit numbers are a quarter of a millimetre apart.
+  const across = Math.ceil(Math.sqrt(courses.length)), middle = (across - 1) / 2;
+  const at = (i: number): [number, number] => [(Math.floor(i / across) - middle) * APART - from[0] / 2, ((i % across) - middle) * APART];
   const f = all[0].reference.frames[0];
-  const start = { body: { p: f.p, yaw: f.yaw, pitch: 0, roll: 0 }, legs: f.joints.map(([yaw, elbow, slide, steer]) => ({ ...ZERO_JOINTS, yaw, elbow, slide, steer })) };
-  writeFileSync(`training/models/${name}.xml`, mjcf(strides.design, start, courses, 'basic exercises'));
-  writeFileSync(`training/models/${name}-flex.xml`, mjcf(strides.design, start, courses, 'basic exercises, flexible', true));
+  const start = { body: { p: [f.p[0] + at(0)[0], f.p[1] + at(0)[1], f.p[2]] as [number, number, number], yaw: f.yaw, pitch: 0, roll: 0 }, legs: f.joints.map(([yaw, elbow, slide, steer]) => ({ ...ZERO_JOINTS, yaw, elbow, slide, steer })) };
+  writeFileSync(`training/models/${name}.xml`, mjcf(strides.design, start, courses, 'basic exercises', false, at));
+  writeFileSync(`training/models/${name}-flex.xml`, mjcf(strides.design, start, courses, 'basic exercises, flexible', true, at));
   const meta = JSON.parse(readFileSync('training/models/robot.json', 'utf8'));
   meta.starts[name] = start;
   writeFileSync('training/models/robot.json', JSON.stringify(meta, null, 1));
-  const step = 0.02, from = [-6, -3], size = [300, 300], grid = new Uint16Array(courses.length * size[0] * size[1]);
+  const step = 0.02, size = [300, 300], grid = new Uint16Array(courses.length * size[0] * size[1]);
   let k = 0;
   for (const c of courses) {
     const { heightAt } = makeCourse(c);
@@ -72,12 +78,12 @@ function write(which: Which, name: string) {
   // Written an exercise at a time: all together it is longer than a string can be.
   const file = openSync(`training/models/${name}.json`, 'w');
   const head = JSON.stringify({
-    note: 'Made by tools/basics.ts from src/core/exercises.ts; don\'t edit.', laneWidth: LANE, stages: STAGES,
+    note: 'Made by tools/basics.ts from src/core/exercises.ts; don\'t edit.', stages: STAGES,
     heights: { file: `${name}-heights.bin`, from, step, size, places: courses.length, spots: SPOTS, seen: SEEN },
   });
   writeSync(file, `${head.slice(0, -1)},"lanes":[`);
-  all.forEach((x, i) => writeSync(file, (i ? ',' : '') + JSON.stringify({ name: x.name, stage: x.stage, place: place[i], exit: x.exit, boxes: x.boxes, ...x.reference,
-    frames: x.reference.frames.map((q) => ({ ...q, p: [q.p[0], q.p[1] + place[i] * LANE, q.p[2]] })) })));
+  all.forEach((x, i) => writeSync(file, (i ? ',' : '') + JSON.stringify({ name: x.name, stage: x.stage, place: place[i], at: at(place[i]), exit: x.exit, boxes: x.boxes, ...x.reference,
+    frames: x.reference.frames.map((q) => ({ ...q, p: [q.p[0] + at(place[i])[0], q.p[1] + at(place[i])[1], q.p[2]] })) })));
   writeSync(file, ']}');
   closeSync(file);
   console.log(`${name}: ${all.length} exercises in ${courses.length} places, ${all.reduce((n, x) => n + x.reference.frames.length, 0)} frames`);

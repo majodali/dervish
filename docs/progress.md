@@ -439,6 +439,15 @@ needed longer, and memorising was at most part of it. Shoved, with realistic sen
 Lifts slipped a little in MuJoCo (98.6 to 95.3%), as did single steps (100 to 96 to 97%); each is 2 or 3 failures, so it may be chance. Both pirouettes
 lost in Rapier went at about 3.5 s, shoved or not. The run on 240 pirouettes goes on from here.
 
+**With 240 pirouettes**, 1,000 iterations on: 90.0% in MuJoCo and 9 of 10 in Rapier, shoved; 95.7% and 10 of 10 unshoved. Everything else is at 98% or
+better, lifts and single steps included.
+
+**Places are now laid out in a square.** Adding bars and platforms made 441 places, 6 m apart in one row. The simulation blew up 277 times in 300 steps of
+4,096 robots, only in places from 257 on: 2.6 km out, 32-bit positions are a quarter of a millimetre apart. In a square around the origin (84 m at
+most) it never did. Earlier runs had no such warnings, but the yard of step 8 reaches 720 m (0.06 mm), so it may be worth laying out the same way.
+
+Before training on them, the driver already crosses 4 of 12 bars in Rapier, shoved, but none of 12 platforms.
+
 **Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 
 `tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 137 tests pass.
