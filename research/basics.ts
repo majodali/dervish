@@ -1,8 +1,8 @@
 /**
  * Drives a learned driver through the basic exercises in Rapier, which it never trained in, and measures how steady it is, as
  * training/basics.py test does in MuJoCo. Uses the exercises held back for testing (training/models/basics-test.json).
- *   POLICY=policy.json [STAGES=stand,roll] [SENSE=perfect] [SHOVE=0] [FLEX=draft] [PART=0/8] node basics.mjs
- * PART runs one share of the exercises; each prints a line of JSON per exercise, or without PART, a summary.
+ *   POLICY=policy.json [STAGES=stand,roll] [SENSE=perfect] [SHOVE=0] [FLEX=draft] [SEED=0] [PART=0/8] node basics.mjs
+ * SEED gives other shoves. PART runs one share of the exercises; each prints a line of JSON per exercise, or without PART, a summary.
  */
 import { readFileSync } from 'node:fs';
 import { makeCourse } from '../src/core/course';
@@ -15,11 +15,13 @@ import { STRENGTH, defaultSettings } from '../src/core/motors';
 import { PhysicsSim } from '../src/core/physics-sim';
 import { ERRORLESS, REALISTIC, Sensors } from '../src/core/sensing';
 import { strides } from '../src/core/stride-set';
-import { initCollision } from '../src/core/validate';
+import { mayCollide, robotParts } from '../src/core/parts';
+import { contact, initCollision } from '../src/core/validate';
 
 await initCollision();
 await PhysicsSim.init?.();
 const policy = JSON.parse(readFileSync(process.env.POLICY ?? 'training/policies/basics.json', 'utf8')) as Policy;
+const seed = Number(process.env.SEED ?? 0);
 const file = JSON.parse(readFileSync(process.env.EXERCISES ?? 'training/models/basics-test.json', 'utf8'));
 const stages = process.env.STAGES?.split(',') ?? (file.stages as string[]);
 const [part, parts] = (process.env.PART ?? '0/1').split('/').map(Number);
@@ -36,10 +38,10 @@ lanes.forEach((lane, index) => {
   // Exercises begin on the move: a shove gives the robot the hub's speed, and the wheels' motors catch up in a few steps.
   const v = [0, 1].map((k) => (ref.frames[1].p[k] - first.p[k]) * ref.rate);
   if (Math.hypot(...v) > 0.01) sim.push([v[0], v[1], 0]);
-  const eyes = new Sensors(process.env.SENSE === 'perfect' ? ERRORLESS : REALISTIC, 1000 * part + index);
+  const eyes = new Sensors(process.env.SENSE === 'perfect' ? ERRORLESS : REALISTIC, 1000 * part + index + 100000 * seed);
   const driver = new LearnedFollower(d, policy, ref, makeCourse(course).heightAt, lane.exit);
   const row = { stage: lane.stage as string, name: lane.name, why: '', steps: 0, shaking: 0, tipping: 0, pace: 0, leave: 0, leaving: 0, far: 0, strain: 0, bumps: {} as Record<string, number>, bumped: '' };
-  let last: number[] | null = null, a = (index * 7919 + part) >>> 0;
+  let last: number[] | null = null, a = (index * 7919 + part + 1000003 * seed) >>> 0;
   const random = () => { a = (Math.imul(a, 1664525) + 1013904223) >>> 0; return a / 4294967296; };
   let shove = 0.8 + 2 * random();
   for (let k = 0; k <= Math.min(ref.frames.length - 3, lane.exit.frame + 290); k++) {
@@ -63,7 +65,7 @@ lanes.forEach((lane, index) => {
     if (Math.abs(k - lane.exit.frame) <= 15) { row.leaving++; row.leave += Math.hypot(velocity[0] - lane.exit.velocity[0], velocity[1] - lane.exit.velocity[1]); }
     // Knocks against anything but the ground under a tyre: training ends a run at the first, so they are counted apart.
     for (const b of sim.bumps()) {
-      row.bumped ||= `${b.part} at ${(k * dt).toFixed(1)} s`;
+      row.bumped ||= `${b.part} on ${touched(course, sim.state, b.leg, b.part)} at ${(k * dt).toFixed(1)} s`;
       row.bumps[b.part] = Math.max(row.bumps[b.part] ?? 0, Math.round(b.force));
     }
     if (Math.max(Math.abs(body.pitch), Math.abs(body.roll)) > 0.5) row.why = 'fell';
@@ -76,6 +78,14 @@ lanes.forEach((lane, index) => {
   if (process.env.PART) console.log(JSON.stringify(row));
 });
 if (!process.env.PART) console.log(summary(rows));
+
+/** What a part that knocked against something is nearest to: the surroundings or another part of the robot. */
+function touched(course: ReturnType<typeof courseOf>, state: PhysicsSim['state'], leg: number, part: string): string {
+  const all = robotParts(d, state), around = makeCourse(course).obstacles;
+  const near = all.filter((a) => a.leg === leg && a.link === part).flatMap((a) => [...around, ...all.filter((b) => b.leg !== leg && mayCollide(a, b))].map((o) => ({ name: o.name, gap: contact(a, o, 0.05)?.distance ?? 1 })));
+  const nearest = near.reduce((a, b) => (b.gap < a.gap ? b : a), { name: 'something', gap: 1 });
+  return nearest.name;
+}
 
 function summary(all: typeof rows): string {
   return stages.map((s) => {

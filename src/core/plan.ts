@@ -93,6 +93,10 @@ const DROP_FROM = 0.88;
 const DROP_CLEAR = 0.025;
 /** Robot parts keep this far from walls, and wheels from the ends of treads. */
 const SIDE_CLEAR = 0.015;
+/** Where the stairs are wide enough, this far instead; and this far under a rail, or as far to its side as if it were in the way. */
+const SIDE_WANTED = 0.045;
+const UNDER_RAIL = 0.02;
+const UNDER_RAIL_WANTED = 0.06;
 /** Half the width of the rolling robot. */
 const ROLL_RADIUS = 0.36;
 /** Usual distance between footholds where the terrain leaves a choice. */
@@ -586,8 +590,20 @@ function hubHeights(d: RobotDesign, drafts: Draft[], window: number): number[] {
   return between(low, high, window);
 }
 
-/** How far to each side the robot may go at each sample, to clear walls and rails and keep its wheels on the treads. */
-function sideLimits(d: RobotDesign, c: Crossing, { stairs: s }: Course, drafts: Draft[]): { low: number[]; high: number[] } {
+/** How far to each side the robot may go at each sample: with the room it would like where there is enough, and otherwise as much of that as fits. */
+function sideLimits(d: RobotDesign, c: Crossing, course: Course, drafts: Draft[]): { low: number[]; high: number[] } {
+  const least = clearing(d, c, course, drafts, SIDE_CLEAR, UNDER_RAIL);
+  const wanted = clearing(d, c, course, drafts, SIDE_WANTED, UNDER_RAIL_WANTED);
+  // One share for the whole crossing, so that the limits don't jump. It must hold for a line that hardly moves sideways.
+  const width = ({ low, high }: typeof least) => Math.min(...high) - Math.max(...low);
+  const [tight, wide] = [width(least), width(wanted)];
+  const share = wide >= 0 ? 1 : tight <= 0 ? 0 : tight / (tight - wide);
+  const mix = (a: number[], b: number[]) => a.map((v, i) => lerp(v, b[i], share));
+  return { low: mix(least.low, wanted.low), high: mix(least.high, wanted.high) };
+}
+
+/** How far to each side the robot may go at each sample, to clear walls and rails by `aside` and keep its wheels on the treads. */
+function clearing(d: RobotDesign, c: Crossing, { stairs: s }: Course, drafts: Draft[], aside: number, under: number): { low: number[]; high: number[] } {
   const low: number[] = [];
   const high: number[] = [];
   const heights = hubHeights(d, drafts, HEIGHT_WINDOW);
@@ -598,22 +614,25 @@ function sideLimits(d: RobotDesign, c: Crossing, { stairs: s }: Course, drafts: 
     feet.forEach((f, leg) => {
       const level = f.planted && c.levels.find((l) => l.id === f.to && f.point[0] >= l.from - 1e-6 && f.point[0] <= l.to + 1e-6);
       if (level) {
-        lo = Math.max(lo, level.right + SIDE_CLEAR - f.point[1]);
-        hi = Math.min(hi, level.left - SIDE_CLEAR - f.point[1]);
+        lo = Math.max(lo, level.right + aside - f.point[1]);
+        hi = Math.min(hi, level.left - aside - f.point[1]);
       }
       if (!c.hasStairs) return;
       const p = legPoints(d, state, leg);
       for (const [q, r] of [[p.knee, Math.max(d.linkRadius, d.elbowRadius)], [p.ankle, Math.max(d.linkRadius, d.carriageRadius)], [p.axle, d.wheelRadius], [body.p, d.hubRadius]] as const) {
         if (q[0] < -d.wheelRadius || q[0] > topEdge(s) + d.wheelRadius) continue;
-        const room = s.width / 2 - r - SIDE_CLEAR;
+        const room = s.width / 2 - r - aside;
         if (s.wallLeft) hi = Math.min(hi, room - q[1]);
         if (s.wallRight) lo = Math.max(lo, -room - q[1]);
       }
       // A rail is in the way only where it is no higher than the shin, as it is low down on the stairs.
       const [x, y] = p.ankle;
-      const rail = s.railHeight + s.rise * (1 + (x + s.nosing) / s.run) - RAIL_RADIUS;
-      if (x < -s.nosing - 0.05 || x > topEdge(s) + 0.05 || top + 0.02 < rail) return;
-      const room = s.width / 2 - s.railInset - RAIL_RADIUS - Math.max(d.shinRadius, d.carriageRadius) - SIDE_CLEAR;
+      const along = Math.max(-s.nosing, Math.min(topEdge(s), x));
+      const rail = s.railHeight + s.rise * (1 + (along + s.nosing) / s.run) - RAIL_RADIUS;
+      const near = RAIL_RADIUS + Math.max(d.shinRadius, d.carriageRadius) + aside;
+      // It ends level with the first and last edges.
+      if (Math.abs(x - along) > near || top + under < rail) return;
+      const room = s.width / 2 - s.railInset - near;
       if (s.railLeft) hi = Math.min(hi, room - y);
       if (s.railRight) lo = Math.max(lo, -room - y);
     });

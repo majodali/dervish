@@ -1,6 +1,6 @@
 # Where things stand
 
-Updated 31 December 2026. Start here.
+Updated 1 January 2027. Start here.
 
 ## Decided
 
@@ -21,7 +21,7 @@ Updated 31 December 2026. Start here.
 
 ## Working
 
-- Planning and driving with weight, up and down stairs and over obstacles. All 139 tests pass.
+- Planning and driving with weight, up and down stairs and over obstacles. All 142 tests pass.
 - Shoved drives on the usual stairs: 372 of 390 arrive (187 of 195 up, 185 of 195 down), with the stride `now3`, in use since 19 December.
 - Gently nudged, it gets down every tread depth from 9" to 13". Climbs that arrive, of 18:
 
@@ -39,7 +39,9 @@ It learns simple exercises first, on a flat floor (`docs/progress.md`, step 9). 
 and placing a wheel, lifting one while rolling, and single steps are steady in both simulators. So are stepping through and
 pirouettes, both ways round, and crossing bars and platforms. It gets through 95 of 100 runs of five
 whole courses it never trained on, stairs included, in Rapier, 88 without touching anything. New stairs, shoved, in MuJoCo: about 86% without touching.
-Next: plans that leave more room on stairs, where most of the touching is.
+Those figures, and its training, are from before the simulated shin was corrected (1 January, `docs/progress.md`): its housing slid down with the wheel
+and hit things the real one wouldn't. Plans now keep further from handrails and walls where the stairs are wide enough.
+Next: train on with the corrected shin and the new plans.
 
 ## Answered: the rule-based driver needs perfect senses
 

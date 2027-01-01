@@ -19,7 +19,7 @@ import { legPoints, type LegJoints, type RobotState } from './kinematics';
 import { series, type Flex } from './flex';
 import { add, cross, dot, rotWithY, scale, sub, toQuat, unit, wrap, type Quat, type Rot, type Vec3 } from './math';
 import { STRENGTH, type MotorLimits, type MotorStrength } from './motors';
-import { robotParts, type Part } from './parts';
+import { robotParts, shinSolids, type Part, type Solid } from './parts';
 import type { World } from './validate';
 
 /** Seconds per step of the simulation; motors are adjusted this often. */
@@ -71,6 +71,10 @@ interface Leg {
   /** With flex: the carriage, which drops and tilts about the forearm's x and then y; and the arm's end, from the forearm. */
   give?: { carriage: RAPIER.RigidBody; tilted: RAPIER.RigidBody; guided: RAPIER.RigidBody; ankle: Vec3 };
   tyre: RAPIER.Collider;
+  /** What the end of the arm carries (its housing and the shin's outer tubes), and, of those, the tubes that go a share of the way with the
+   *  wheel: where they were when built, from the slider. */
+  ends: RAPIER.Collider[];
+  tubes: { collider: RAPIER.Collider; share: number; from: Vec3; slide: number }[];
   /** Directions of the axle and of the wheel's heading when built. */
   axle: Vec3;
   joints: LegJoints;
@@ -193,13 +197,27 @@ export class PhysicsSim {
       join(RAPIER.JointData.revolute(none, none, vec(q.axleDir)), fork, wheel);
       let tyre: RAPIER.Collider | null = null;
       const holders = { hub: this.hub, thigh, forearm, shin, fork, wheel };
+      // The carriage and the outer tube stay at the end of the arm, and the tubes between go part of the way with the wheel.
+      const sliding = d.leg === 'sliding', tubes: Leg['tubes'] = [];
+      const ofShin = (s: Solid): Part => ({ ...s, name: 'shin', link: 'shin', leg });
+      const ends: RAPIER.Collider[] = [];
+      if (sliding) {
+        const { arm, wheel: low, between } = shinSolids(d, state, leg);
+        for (const s of arm) ends.push(solid(slider, ofShin(s)));
+        for (const s of low) solid(shin, ofShin(s));
+        for (const { share, solid: s } of between) {
+          const collider = solid(slider, ofShin(s));
+          ends.push(collider);
+          tubes.push({ collider, share, from: sub(s.frame.p, arr(slider.translation())), slide: joints.slide });
+        }
+      }
       for (const part of parts) {
-        if (part.leg !== leg) continue;
+        if (part.leg !== leg || (sliding && part.link === 'shin')) continue;
         const made = solid(holders[part.link], part);
         if (part.link === 'wheel') tyre = made;
       }
       return {
-        thigh, forearm, shin, fork, wheel, tyre: tyre!, axle: q.axleDir, joints, rolled: 0, yawBody, elbowBody, slider, give,
+        thigh, forearm, shin, fork, wheel, tyre: tyre!, ends, tubes, axle: q.axleDir, joints, rolled: 0, yawBody, elbowBody, slider, give,
         sliderEnd: flex ? [0, 0, 0] : sub(q.ankle, q.knee),
         targets: { yaw: joints.yaw, elbow: joints.elbow, slide: joints.slide, steer: joints.steer, drive: 0 },
         rotors: Object.fromEntries((['slide', 'steer'] as const).filter((n) => links[n]).map((n) => [n, { at: joints[n], speed: 0 }])),
@@ -213,6 +231,9 @@ export class PhysicsSim {
   }
 
   step(commands: Commands, dt: number) {
+    for (const leg of this.legs) for (const { collider, share, from, slide } of leg.tubes) {
+      collider.setTranslationWrtParent(vec([from[0], from[1], from[2] - share * (leg.joints.slide - slide)]));
+    }
     const ticks = Math.max(1, Math.round(dt / this.tick));
     const pressed = this.legs.map(() => 0);
     for (let i = 0; i < ticks; i++) {
@@ -410,10 +431,9 @@ export class PhysicsSim {
   /** What is knocking against the surroundings now, other than tyres standing on them, and how hard, N. */
   bumps(): { leg: number; part: string; force: number }[] {
     const found: { leg: number; part: string; force: number }[] = [];
-    const check = (leg: number, part: string, body: RAPIER.RigidBody, tyre?: RAPIER.Collider) => {
+    const check = (leg: number, part: string, colliders: RAPIER.Collider[], tyre?: RAPIER.Collider) => {
       let impulse = 0;
-      for (let i = 0; i < body.numColliders(); i++) {
-        const mine = body.collider(i);
+      for (const mine of colliders) {
         this.physics.contactPairsWith(mine, (other) => this.physics.contactPair(mine, other, (manifold) => {
           if (mine.handle === tyre?.handle && Math.abs(manifold.normal().z) >= 0.7) return;
           for (let k = 0; k < manifold.numContacts(); k++) impulse += manifold.contactImpulse(k);
@@ -421,9 +441,14 @@ export class PhysicsSim {
       }
       if (impulse > 0) found.push({ leg, part, force: impulse / this.tick });
     };
-    check(-1, 'hub', this.hub);
+    const all = (body: RAPIER.RigidBody) => Array.from({ length: body.numColliders() }, (_, i) => body.collider(i));
+    check(-1, 'hub', all(this.hub));
     this.legs.forEach((leg, k) => {
-      for (const part of ['thigh', 'forearm', 'shin', 'fork', 'wheel'] as const) check(k, part, leg[part], leg.tyre);
+      const ends = new Set(leg.ends.map((c) => c.handle));
+      for (const part of ['thigh', 'forearm', 'shin', 'fork', 'wheel'] as const) {
+        const mine = all(leg[part]).filter((c) => !ends.has(c.handle));
+        check(k, part, part === 'shin' ? [...mine, ...leg.ends] : mine, leg.tyre);
+      }
     });
     return found;
   }

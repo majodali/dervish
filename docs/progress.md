@@ -502,6 +502,29 @@ three checkpoints of each, 1,536 runs shoved in MuJoCo: everything 95.3% with it
 The low platform gained most, 13 to 20 of 20. The two new ones are too close to tell apart in Rapier; the one without the cost was better on stairs in MuJoCo. What still goes wrong
 is mostly stairs: up, 14 of 20 course runs and 14 of 24 exercise runs were clean. The runs that failed were on the same few flights, such as 135 by 244 mm.
 
+**Most touching on stairs wasn't the strides** (1 January 2027). Naming what was touched, in 36 climbs, shoved: the handrail 10 times, a wall 3, a step 2, and 5 times nothing that was there.
+
+- **The simulated shin was wrong, in Rapier and MuJoCo alike.** Its carriage housing (60 mm wide) and outer tube were fixed to the sliding part, so they went down with the wheel.
+  They now stay at the end of the arm (`shinSolids` in `parts.ts`), and in Rapier the middle tube goes half way; MuJoCo leaves that one out. All drives on stairs before this, and all training, had the wrong shape.
+- **More room beside handrails and walls:** 45 mm where the stairs are wide enough, and otherwise as much as fits, instead of always 15 mm (`SIDE_WANTED` in `plan.ts`).
+- **Tried and dropped: choosing which side of a wheel its fork is on.** Left to chance, a standing wheel's fork is 8 to 14 mm from the next step about half the time. Choosing gives 25 to 30 mm,
+  but 26 of 142 swings then turn a wheel more than 100° in the air, and this driver, which never practised that, did much worse. Forks were hardly ever what touched.
+- So no new strides were needed for now.
+
+All with the corrected shin, shoved and with realistic sensing for the learned driver, nudged for the rules:
+
+| | Old plans | Room beside rails | Fork side | Both |
+|---|---|---|---|---|
+| Learned, 57 runs on unseen flights, rigid: got through | 51 | 53 | 40 | 34 |
+| of them, without touching anything | 44 | 48 | 36 | 30 |
+| Learned, 40 runs up and down the usual stairs, flexing parts: got through | 36 | 36 | | |
+| of them, without touching anything | 34 | 35 | | |
+| Rules, climbs of nine tread depths, of 162 | 160 | 161 | | 155 |
+| Rules, descents, of 162 | 162 | 162 | | 162 |
+
+The gain from room beside rails is small enough to be chance, but touching rails and walls went from 5 runs to none on the unseen flights. Still not always possible: stairs 0.97 m wide
+with 104 mm steps, where the raised shin fits neither beside nor under the handrail.
+
 **Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 
-`tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 139 tests pass.
+`tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 142 tests pass.

@@ -156,7 +156,7 @@ export function standsOn(o: Obstacle, lowest: Vec3, c: Contact): boolean {
  * surface; otherwise null. Then nothing else of the wheel can touch the solid, so this is the exact distance, which
  * a query against a large solid sometimes gets wrong.
  */
-function restsOn(o: Obstacle, lowest: Vec3): number | null {
+export function restsOn(o: Obstacle, lowest: Vec3): number | null {
   if ((o.kind !== 'tread' && o.kind !== 'floor' && o.kind !== 'box') || o.shape.type !== 'box') return null;
   const [x, y, z] = unrotate(o.frame.r, sub(lowest, o.frame.p));
   const [hx, hy, hz] = o.shape.half;

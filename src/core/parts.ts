@@ -69,6 +69,28 @@ export function robotParts(d: RobotDesign, s: RobotState): Part[] {
   return parts;
 }
 
+/**
+ * The solids of a sliding leg's shin, by what they move with: the arm, the wheel, or, for the tubes between, a share of the way from the
+ * one to the other. `robotParts` draws one pose, for which one rod from top to bottom will do; a simulation has to move them.
+ */
+export function shinSolids(d: RobotDesign, s: RobotState, leg: number): { arm: Solid[]; wheel: Solid[]; between: { share: number; solid: Solid }[] } {
+  const pt = legPoints(d, s, leg), crown = add(pt.axle, scale(pt.up, crownHeight(d)));
+  const carriage: Solid[] = d.carriageRadius
+    ? [{ shape: { type: 'cylinder', half: d.housingHeight / 2, radius: d.carriageRadius }, frame: { p: pt.ankle, r: rotWithY(pt.up) } }] : [];
+  // A single rod slides through the arm whole.
+  if (d.shinTubes <= 1) return { arm: carriage, wheel: [capsuleBetween(pt.shinTop, crown, d.shinRadius)], between: [] };
+  const length = tubeLength(d), down = scale(pt.up, -length);
+  const outer = capsuleBetween(pt.shinTop, add(pt.shinTop, down), d.shinRadius + TUBE_WALL);
+  const innerTop = add(crown, scale(pt.up, length));
+  return {
+    arm: [...carriage, outer], wheel: [capsuleBetween(innerTop, crown, d.shinRadius)],
+    between: Array.from({ length: d.shinTubes - 2 }, (_, i) => {
+      const share = (i + 1) / (d.shinTubes - 1), top = lerp3(pt.shinTop, innerTop, share);
+      return { share, solid: capsuleBetween(top, add(top, down), d.shinRadius) };
+    }),
+  };
+}
+
 const CHAIN: Link[] = ['hub', 'thigh', 'forearm', 'shin', 'fork', 'wheel'];
 
 /** Parts joined to each other always touch, so they are not checked against each other. */

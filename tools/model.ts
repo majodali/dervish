@@ -3,12 +3,12 @@
  * two can't drift apart. tools/mjcf.ts writes the courses and the yard with it, and tools/basics.ts the basic exercises.
  */
 import { makeCourse, type Box, type Course } from '../src/core/course';
-import type { RobotDesign } from '../src/core/design';
+import { legName, type RobotDesign } from '../src/core/design';
 import { GRAVITY } from '../src/core/dynamics';
 import { legPoints, type RobotState } from '../src/core/kinematics';
 import { add, scale, sub, type Rot, type Vec3 } from '../src/core/math';
 import { STRENGTH } from '../src/core/motors';
-import { robotParts, type Part } from '../src/core/parts';
+import { robotParts, shinSolids, type Part, type Solid } from '../src/core/parts';
 import { HOLD } from '../src/core/physics-sim';
 import { defaultStairs } from '../src/core/stairs';
 import { LANE } from '../src/core/yard';
@@ -92,6 +92,9 @@ export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeo
     const q = legPoints(d, state, leg);
     const mine = parts.filter((x) => x.leg === leg);
     const on = (link: Part['link'], origin: Vec3) => mine.filter((x) => x.link === link && x.shape.type !== 'wheel').map((x) => geom(x, origin, robot)).join('\n');
+    // The carriage and the shin's outer tube stay at the end of the arm. The tube between that and the inner one is left out: it would
+    // need a joint of its own, and nothing but a handrail is ever near it (src/core/physics-sim.ts has it).
+    const shin = shinSolids(d, state, leg), ofShin = (solids: Solid[], origin: Vec3) => solids.map((x) => geom({ ...x, name: `leg ${legName(leg)} shin`, link: 'shin', leg }, origin, robot)).join('\n');
     const m = mass.wheel, r2 = d.wheelRadius ** 2;
     meshes.push(`<mesh name="tyre${leg}" vertex="${tyre(d, q.axleDir)}"/>`);
     return `
@@ -102,16 +105,17 @@ export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeo
       <body name="forearm${leg}" pos="${v3(sub(q.knee, q.hip))}">
         <joint name="elbow${leg}" type="hinge" axis="0 0 1" ref="${f(j.elbow)}"/>
         ${rod(q.knee, q.ankle, mass.forearm, flex ? 0 : mass.carriage, d.linkRadius)}
-        ${on('forearm', q.knee)}${flex ? `
+        ${on('forearm', q.knee)}${flex ? '' : ofShin(shin.arm, q.knee)}${flex ? `
         <body name="carriage${leg}" pos="${v3(sub(q.ankle, q.knee))}">
           <joint name="drop${leg}" type="slide" axis="0 0 1"/>
-          <inertial pos="0 0 0" mass="${f(mass.carriage)}" diaginertia="0.0015 0.0015 0.0015"/>` : ''}
+          <inertial pos="0 0 0" mass="${f(mass.carriage)}" diaginertia="0.0015 0.0015 0.0015"/>
+          ${ofShin(shin.arm, q.ankle)}` : ''}
         <body name="shin${leg}" pos="${flex ? '0 0 0' : v3(sub(q.ankle, q.knee))}">${flex ? `
           <joint name="tiltx${leg}" type="hinge" axis="1 0 0"/>
           <joint name="tilty${leg}" type="hinge" axis="0 1 0"/>` : ''}
           <joint name="slide${leg}" type="slide" axis="0 0 -1" ref="${f(j.slide)}"/>
           ${rod(q.ankle, q.axle, mass.shin, 0, d.shinRadius)}
-          ${on('shin', q.ankle)}
+          ${ofShin(shin.wheel, q.ankle)}
           <body name="fork${leg}" pos="${v3(sub(q.axle, q.ankle))}">
             <joint name="steer${leg}" type="hinge" axis="0 0 1" ref="${f(j.steer)}" armature="${f(STEER_ROTOR)}"/>
             <inertial pos="0 0 0" mass="${f(m / 4)}" diaginertia="${f((m / 8) * r2)} ${f((m / 8) * r2)} ${f((m / 8) * r2)}"/>
@@ -136,7 +140,7 @@ export function mjcf(d: RobotDesign, state: RobotState, course: Parameters<typeo
       .filter((o) => o.kind === 'box').map((o) => geom(o, [0, 0, 0], ground))].join('\n    ')
     : makeCourse(course).obstacles.filter((o) => o.shape.type !== 'wheel')
       .map((o) => geom(o, [0, 0, 0], 'contype="1" conaffinity="2"')).join('\n    ');
-  return `<mujoco model="dervish: ${title}">
+  return `<mujoco model="dervish: ${title.replace(/"/g, "in")}">
   <!-- Made by tools/mjcf.ts from the design in src/core; don't edit. -->
   <compiler angle="radian" inertiafromgeom="false" autolimits="true"/>
   <option timestep="${f(TICK)}" gravity="0 0 ${f(-GRAVITY)}" integrator="implicitfast" cone="pyramidal"/>
