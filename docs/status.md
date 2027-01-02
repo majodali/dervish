@@ -41,7 +41,8 @@ pirouettes, both ways round, and crossing bars and platforms. It gets through 95
 whole courses it never trained on, stairs included, in Rapier, 88 without touching anything. New stairs, shoved, in MuJoCo: about 86% without touching.
 Those figures, and its training, are from before the simulated shin was corrected (1 January, `docs/progress.md`): its housing slid down with the wheel
 and hit things the real one wouldn't. Plans now keep further from handrails and walls where the stairs are wide enough.
-Next: train on with the corrected shin and the new plans.
+The hub should go as straight and steadily as it can, for the upper body's sake. Today's plans make it sway 100 to 170 mm; motions with a nearly steady hub exist for every obstacle
+tried at today's pace (1 January, `docs/progress.md`). To be decided before more training: whether the plan should give the driver the hub's line and each wheel's tread, and leave the wheels' paths to it.
 
 ## Answered: the rule-based driver needs perfect senses
 

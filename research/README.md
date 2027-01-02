@@ -90,3 +90,9 @@ are not a fair test of lighter legs. The step-over motion in use is `step-over/o
   600 and 1,000 mm, up and down); `refined/` came after only one wheel was let into the air at a time.
 - `steps/` holds strides tuned for footholds shorter than 203 mm, to pirouette over treads of 356 to 406 mm with two
   footholds on each (`half_`: tuned for half the rise). None drove reliably, so none are in use.
+
+How steady the hub is, and could be (results in `docs/progress.md`, 1 January 2027):
+- `steady.ts` measures the hub's acceleration in the basic exercises' plans, and as the learned driver carries them out. One stage at a time: `STAGE="up stairs" npm run research -- steady`.
+- `steady-cases.ts` writes the planner's crossings of 22 obstacles: `npm run research -- steady-cases cases.json`.
+- `steady.py` starts from those and looks for motions that keep the hub steady: `training/.venv/bin/python research/steady.py cases.json out.json --only "4 risers 197 by 254 mm"`. About a minute for each on the GPU.
+- `steady-check.ts` checks what it found for collisions, and lets the learned driver try it: `npm run research -- steady-check cases.json out.json "4 risers 197 by 254 mm"`.

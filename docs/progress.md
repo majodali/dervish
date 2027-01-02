@@ -525,6 +525,31 @@ All with the corrected shin, shoved and with realistic sensing for the learned d
 The gain from room beside rails is small enough to be chance, but touching rails and walls went from 5 runs to none on the unseen flights. Still not always possible: stairs 0.97 m wide
 with 104 mm steps, where the raised shin fits neither beside nor under the handrail.
 
+**How steady could the hub be?** (1 January 2027) The upper body wants the hub to go straight at a constant speed. Measured while crossing, unshoved, 12 exercises of each kind
+(`research/steady.ts`; medians; "calm" is the share of the time the hub accelerates at under 0.1 m/s², over 0.1 s):
+
+| | Plan: level acceleration, rms and peak, m/s² | Calm | Strays sideways | Driven: level, rms | Driven: up and down, rms |
+|---|---|---|---|---|---|
+| Pirouette | 0.57, 1.55 | 7% | 132 mm | 0.57 | 0.13 |
+| Step through | 0.52, 1.26 | 6% | 105 mm | 0.56 | 0.16 |
+| Cross a bar | 0.54, 1.68 | 11% | 117 mm | 0.60 | 0.14 |
+| Cross a platform | 0.49, 1.66 | 29% | 171 mm | 0.48 | 0.15 |
+| Up stairs | 0.65, 1.91 | 2% | 126 mm | 0.60 | 0.14 |
+| Down stairs | 0.45, 1.48 | 7% | 133 mm | 0.43 | 0.13 |
+
+- **The wobble is planned.** The planner sets the wheels' paths first and then moves the hub to balance over them. The driver follows that, and adds only the up and down.
+- **It isn't needed.** `research/steady.py` puts the hub first and fits the wheels' paths, the turning and the timing of lifts around it, within balance (with momentum), joint limits, half the motors'
+  speeds, rolling without slipping, and each wheel's own tread. At 0.12 m/s, about today's pace on stairs, all 22 obstacles allow a hub that is calm 100% of the time (0.002 to 0.015 m/s² rms):
+  floor, bars to 150 mm, platforms to 190 mm, and flights of 1, 2 and 4 risers, 100 to 197 mm high and 229 to 600 mm deep. At 0.2 m/s all 22 still have a motion, and 19 stay calm.
+- **What is hard is speed, not height:** at 0.3 m/s the steady motion is lost first on short treads (229 to 280 mm) and pirouettes over bars. Found at 0.3 m/s, calm at least 95% of the time: stepping through the floor and over 50
+  and 100 mm bars, the 100 mm platform, one riser, and treads of 305 mm and more. Nothing found isn't proof that nothing exists: a first, coarser search missed motions that a finer one found.
+- **Checked** with the planner's collision checks (`research/steady-check.ts`): clean but for 2 to 7 mm at a landing in 3 of 44. On stairs at 0.12 m/s the arms need about half the torque that today's plans do (99% of the time under 2 to 4 N m,
+  against 5 to 6), at 0.2 m/s mostly rather more (5 to 8).
+- **Today's driver, which never practised them,** in Rapier at 0.12 m/s, three tries each: all through on 14 of 22, with about half the shaking (0.17 to 0.45 m/s² rms, against 0.50 to 0.80). It loses its way on the 190 mm platform and 7 of the 8 flights of four risers,
+  at the same moment each time. Why isn't known: it isn't wheels pointing along the line between them. Often a standing wheel has just stopped and turned fast.
+- **Not covered:** walls and handrails (the wheels' paths are 0.73 to 0.79 m wide), steps at an angle, the bend in the hub's line where a slope meets the level, and turning, which is smoother than now but not steady.
+  Going down wasn't tried; the same motion run backwards has the same accelerations.
+
 **Drawn, not trained on yet:** crossing a bar (160, 2 to 15 cm high) and a platform (120, 4 to 19 cm high), pirouetting or stepping through.
 
 `tests/learned.test.ts` checks that the browser's version sees what the driver saw in training (`training/fixture.py`). 142 tests pass.
